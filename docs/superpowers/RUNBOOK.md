@@ -13,7 +13,7 @@ to check it. This file is the full operator's manual behind it.
 ```bash
 git clone <repo> && cd manifest
 make seed            # the only step needing network. Pulls images and models.
-make host-setup      # three privileged steps. Prompts for a password twice.
+make host-setup      # four privileged steps. Prompts for a password twice.
 export NODE_EXTRA_CA_CERTS="$PWD/infra/ca/manifest-root.crt"   # add to your profile
 make up
 make doctor && make verify
@@ -25,13 +25,14 @@ the API is under `/v1`, reached once the control plane runs (*Running the contro
 plane*, below), and every other source than the host is refused.
 
 `make seed` must run **before** `make host-setup`: the CA it mints is what
-`host-setup` trusts. Seed also adds the loopback aliases itself, so Caddy can bind
-80/443 the first time — that is what removes S7's run-the-script-twice dance.
+`host-setup` trusts. Seed also adds the loopback aliases itself. **`make up` refuses to
+start until `make host-setup` has run** (since 2026-11-24): it checks that the edge's three
+relays are listening and names the one that is not (*What this does to your machine*, below).
 
 ## Every day
 
 ```bash
-make up        # re-adds the 127.0.0.2 and 127.0.0.3 aliases if a reboot removed them
+make up        # checks the aliases (127.0.0.2, 127.0.0.3) and the edge's relays; host-setup's boot job puts both back after a reboot
 make down      # stops everything, including the profiled builder
 ```
 
@@ -404,7 +405,7 @@ reads it, and every token reads the sandbox's. Neither the builder setting nor t
 | | |
 |---|---|
 | `make seed` | The only step that needs network. Pulls and **pushes** base images into the local registry, warms the npm mirror, mints the CA, pulls the Ollama models — and builds every platform image **including the GitHub fake's** (`--profile github build`; its `apk add git` is why it cannot be built offline). **With the network on it re-resolves moving upstream tags, so it can REBUILD Caddy and the IdP and RECREATE `manifest-caddy` and both dnsmasq containers — every runtime route dropped — and the next `make up` recreates `manifest-idp`; it also refreshes the vulnerability database, as `make refresh-vulndb` does** (TRAPS: *`make seed` WITH THE NETWORK ON*). |
-| `make up` | Boots the platform and waits for every healthcheck. Re-adds **both** loopback aliases, prompting for `sudo` **only** when one is genuinely missing. Mints, once, the keys that live on this machine — among them `infra/secrets/master.key` and, since the D5 plan's Task 3, the **fake** GitHub App's four credentials beside it (`github-fake-*`, all `600`: its private key, public half, webhook secret and `faculty-dev`'s token). A second run changes none of them. |
+| `make up` | Boots the platform and waits for every healthcheck. Re-adds **both** loopback aliases, prompting for `sudo` **only** when one is genuinely missing (since 2026-11-24 `make host-setup`'s boot job re-adds them at every start, so it should not), and **stops, naming it, when one of the edge's three relays is not listening** (`infra/lib/ensure-edge-relay.sh`). Mints, once, the keys that live on this machine — among them `infra/secrets/master.key` and, since the D5 plan's Task 3, the **fake** GitHub App's four credentials beside it (`github-fake-*`, all `600`: its private key, public half, webhook secret and `faculty-dev`'s token). A second run changes none of them. |
 | `make down` | Stops everything — **the GitHub fake too** (`--profile github down`: a bare `compose down` exits 0 and leaves a profiled service running, measured 2026-09-24). Data, the seed cache and the CA all survive. |
 | `make reset` | Destroys project data, the databases, the registry's contents **and the GitHub fake's repositories** (`manifest-github-fake-data`). **Keeps** the Caddy CA, everything in `infra/secrets/` (the master key, and the fake GitHub App's credentials beside it), the npm mirror cache, `infra/images.lock` and the Ollama models, and re-pushes the base images from the local daemon — so the machine stays offline-capable. |
 
@@ -1122,7 +1123,7 @@ none is hypothetical.
 | Symptom | Cause |
 |---|---|
 | `curl: (6) Could not resolve host` **while `dig +short` returns the right address** | dnsmasq is missing `--local=/manifest.internal/`, so AAAA is answered with a hard error instead of NODATA and both musl and glibc fail the whole dual-stack lookup. Measured on dnsmasq 2.91: the status is `REFUSED` (S7 recorded `SERVFAIL`; the code varies, the symptom does not). |
-| `bind: can't assign requested address` — **or, after a reboot, every host request to `*.manifest.internal` fails with `Failed to connect … port 443` while containers reach the edge** | The `127.0.0.2` alias is gone — a reboot removes it. `make up` re-adds it, **but if Docker Desktop started first it has already restarted Caddy without the alias, and it never retries that port forward**: `docker port manifest-caddy` prints nothing. Run `docker restart manifest-caddy`. See *Known gaps*. |
+| `bind: can't assign requested address` — **or, after a reboot, every host request to `*.manifest.internal` fails with `Failed to connect … port 443` while containers reach the edge** | **Since 2026-11-24, on Docker Desktop 4.97 or later: a relay is missing, or the edge publishes nothing.** `make doctor`'s *the edge's three relays are listening* and `make verify`'s *the running edge publishes the three ports the host's relays forward to* say which; `make host-setup` reinstalls the relays. **Before that date** the `127.0.0.2` alias was gone — a reboot removes it — and `make up` re-added it, **but if Docker Desktop started first it had already restarted Caddy without the alias, and it never retried that port forward**: `docker port manifest-caddy` printed nothing, and `docker restart manifest-caddy` fixed it. **On 4.97+ that restart fixes nothing**: Docker binds a port below 1024 as `0.0.0.0:<port>`, Valet's nginx holds `127.0.0.1:443`, and the container starts with NO published port (measured 2026-11-24, 4.100.0: `listen tcp4 0.0.0.0:443: bind: address already in use`). See *Known gaps*. |
 | A container cannot resolve `manifest-postgres` | dnsmasq is missing `--server=127.0.0.11`, so `--no-resolv` made it authoritative for everything. |
 | Node reaches the edge but `curl` does not, or vice versa | Trust is needed in **three** places, not two: the macOS keychain, container trust stores, and `NODE_EXTRA_CA_CERTS` for host Node processes. Without it Node gives `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` while `curl` on the same URL is fine. |
 | A build fails on `failed to resolve source metadata` | The base image is not in the local registry. `make seed`. Pulling alone is not enough — BuildKit cannot see the daemon's cache. |
@@ -1136,12 +1137,27 @@ none is hypothetical.
 
 ## What this does to your machine
 
-Three things, all reversible with `make host-undo`:
+Four things, all reversible with `make host-undo`:
 
 1. `/etc/resolver/manifest.internal` — scoped to our zone only, never all of
    `.internal`, which would break Docker's own `host.docker.internal`.
 2. **Two** aliases on `lo0`: `127.0.0.2` and, since P6a, `127.0.0.3`.
 3. Caddy's CA root trusted in the System keychain.
+4. **The edge's relays and their boot job** (2026-11-24). Docker Desktop 4.97 and later has no
+   privileged helper, so it cannot publish port 80 or 443 on a loopback alias: it tries
+   `0.0.0.0:443`, which Valet's nginx on `127.0.0.1:443` makes impossible, and the edge then runs
+   with no published port at all. So `infra/compose.yaml` publishes the edge on
+   `127.0.0.1:7180` (http), `:7181` (the internal listener) and `:7182` (the public one), and
+   **launchd — root — holds `127.0.0.2:80`, `127.0.0.2:443` and `127.0.0.3:443` and hands each
+   connection to `nc`, running as `nobody`, which forwards it** (`local.manifest.edge-http`,
+   `-https`, `-public`). No URL changes and none carries a port. The three plists live in
+   `/Library/Application Support/Manifest/`, NOT in `/Library/LaunchDaemons`: one job there,
+   `local.manifest.edge-boot`, re-adds both aliases at every boot and only then loads the
+   relays, because a socket on an address `lo0` does not have yet cannot be made.
+   `infra/lib/common.sh` states the three ports and the labels; `make doctor` checks the relays
+   listen (with nothing else running) and `make verify` that the running edge publishes what
+   they forward to. **Not yet measured: a reboot** — `make doctor` after the next restart says
+   whether the aliases and the relays came back by themselves.
 
 ### The second address, `127.0.0.3` (P6a, R3)
 
@@ -1194,7 +1210,9 @@ asserts both removals.**
 and `:443`. Verified during P1's execution rather than assumed: Valet's config files
 were unmodified (mtime 2026-07-03), its dnsmasq was the same process throughout, and
 Manifest binds only `127.0.0.2:80/443`, `127.0.0.3:443`, `127.0.0.1:7119` and
-`127.0.0.1:7153` — never 53, never `127.0.0.1:80/443`. Its nginx still answers on
+`127.0.0.1:7153` — never 53, never `127.0.0.1:80/443` (since 2026-11-24 launchd holds the
+first three for it and Docker publishes the edge on `127.0.0.1:7180`–`7182`; still never
+`127.0.0.1:80/443`). Its nginx still answers on
 `127.0.0.1:443`.
 
 ## C1's acceptance — what was actually run

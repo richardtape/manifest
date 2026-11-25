@@ -1979,6 +1979,42 @@ it belongs among the traps the next sitting is most likely to hit.
   first sign-in collide with the old holder's stale row: `500 INTERNAL`, measured. `upsertUserFromAssertion` clears the login
   from any other row in the same transaction first. An attribute an IdP releases is a claim about NOW, never a key: key on the
   PUID, and treat anything else unique as held by whoever last presented it.
+- **Docker Desktop 4.97+ cannot publish port 80 or 443 on a loopback alias, and the container starts anyway — with
+  NO published port.** Measured 2026-11-24 on 4.100.0 (engine 29.9.3): the privileged helper (`com.docker.vmnetd`) is
+  gone from 4.97 on, Docker binds a port below 1024 as `0.0.0.0:<port>`, and Valet's nginx on `127.0.0.1:443` makes
+  that impossible — `docker run -p 127.0.0.2:443:443` answers `listen tcp4 0.0.0.0:443: bind: address already in
+  use`, while `-p 127.0.0.2:7190:443` starts. A `restart: unless-stopped` container that loses the bind does not
+  fail: `manifest-caddy` ran *healthy* for three days with `docker port manifest-caddy` empty — the admin API on
+  7119 gone with the rest — so every platform URL refused the connection while every container reported up. There
+  is no setting that restores it (*Allow privileged port forwarding to external machines* is about the LAN, and was
+  on). **The edge therefore publishes `127.0.0.1:7180`–`7182` and launchd relays carry `127.0.0.2:80/443` and
+  `127.0.0.3:443` to them** (`make host-setup`'s fourth step; RUNBOOK, *What this does to your machine*). **And
+  `sudo make up` is not the form** — `make up` prompts by itself when it needs to.
+- **A refreshed vulnerability database can refuse every new app's build, and the fix may be a dependency's
+  dependency.** 2026-11-24: the refresh of 2026-11-23 (the first since 2026-10-15) learned GHSA-27r3-jxmh-p828
+  (`body-parser` < 1.20.9) and GHSA-mrhx-c7xc-m3w5 (`zod` < 4.6.6, **no 3.x release fixed**), and `node-ts-mongo@1`'s
+  starter was refused `BUILD_SCAN_BLOCKED`. `zod` is `ubc-genai-toolkit-llm`'s dependency (0.7.0 asks `^3.25.0`), so
+  the fix was the toolkit's pin — **0.7.3, which asks `^4.6.7` and the OpenAI SDK `^7.62.0`** — not an override.
+  **With it S3's Evidence 8 is gone**: an `embed()` with no `encoding_format` returns 768 floats, not 192 near-zero
+  ones, through the fake gateway and through LiteLLM's Ollama path alike; the skeleton still passes `float`, because
+  apps created before the move hold 0.7.0. **While the database is stale the gate only warns**, so a long gap
+  between refreshes hides exactly this until the day of a demo: run a build of the starter after every refresh.
+- **Postgres and Node carry TWO copies of the time-zone data, and they disagreed about Vancouver for an hour a day.**
+  tzdata 2026e made `America/Vancouver` UTC−07:00 all year (British Columbia stopped changing its clocks). On
+  2026-11-24 this Mac's Node had it (`process.versions.tz` 2026e) and `manifest-postgres` did not: `postgres:16-alpine`
+  is a FLOATING tag whose local image was from April (16.13, tzdata 2026a), so `now() AT TIME ZONE 'America/Vancouver'`
+  read 22:23 while the host read 23:23, and `api/intake.test.ts` went red twice — once on a hard-coded 2027 change day
+  that no longer changes, once because the database's "Vancouver day" (a person's intake keys a day) turned an hour
+  late. Fixed 2026-11-25 by `docker pull postgres:16-alpine && make up` (16.16, tzdata 2026f; a `pg_dumpall` first), the
+  test's change days moved to 2025's, and **`make verify`'s *Postgres and this machine's Node agree on Vancouver's
+  clock***, which names the stale side. A red there is this again.
+- **`docker logs --tail N` answers NOTHING — zero bytes, exit 0 — when the tail reaches into a rotated log file.**
+  Docker Engine 29.9.3 (Desktop 4.100.0), the `local` log driver, measured 2026-11-24 on `manifest-idp` after four days
+  up: `tail=400` and `tail=500` empty, `tail=200` 107 kB, `since=<anything>` empty, the Engine API and the CLI alike. A
+  test that counted a line "before and after" in a 500-line tail therefore read 0 and 0 while the IdP was refusing
+  correctly (`sso/login.docker.test.ts`). `sso/testing.ts`'s `idpLogTail` now asks for less until something answers
+  and throws if nothing does, and the test compares the LAST matching line, not a count. **An empty log read is not a
+  quiet container**; read a short tail before believing it.
 
 ## Images already pulled
 

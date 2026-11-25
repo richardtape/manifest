@@ -2158,6 +2158,20 @@ reasoning is recorded.**
 
 ### Open
 
+- **TWO SPEC ACTIONS RAISED 2026-11-24, NOT APPLIED — §21 STATES WHAT IS NO LONGER TRUE, TWICE** (an out-of-plan session with Rich;
+  `2026-09-30-decisions.md`'s last entry, TRAPS.md's two newest entries). **(1) §21's inventory, the Caddy row**: it says to bind
+  Caddy to `127.0.0.2:80`/`:443`. Docker Desktop 4.97+ cannot (no privileged helper; it binds `0.0.0.0:443`, which Valet's nginx
+  makes impossible), so since 2026-11-24 the edge publishes `127.0.0.1:7180`–`7182` and launchd's relays carry `127.0.0.2:80/443`
+  and `127.0.0.3:443` to them — the URLs and the parity property are unchanged. *Proposed:* one sentence added to the row saying so,
+  and 7180–7182 named. **(2) §21's divergence 7** (an `embed()` without `encoding_format: 'float'` returns 192 near-zero values):
+  true of `ubc-genai-toolkit-llm` 0.7.0 and the OpenAI SDK 4.x, and **gone on 0.7.3** (the SDK 7.x), which the blueprint has pinned
+  since 2026-11-24 — measured through the test fake and through LiteLLM's Ollama path. *Proposed:* the divergence reworded as
+  version-bound, the blueprint's obligation to pass `float` kept (apps made before the move hold 0.7.0). **Rich's: approve, reword
+  or leave each.** The four shared HTML pages are swept with whichever is applied.
+- **A REBOOT HAS NOT BEEN MEASURED SINCE THE EDGE'S RELAYS** (2026-11-24): `make host-setup`'s boot job is written to re-add both
+  aliases and then load the relays; whether it does is `make doctor` after Rich's next restart (*the edge's three relays are
+  listening*). Until then a reboot may need `make host-setup` again.
+
 - **AN APP MADE BEFORE A1'S SAML REQUEST CACHE (`0ba9af8`) WOULD BREAK SIGN-IN ON TWO INSTANCES, AND NOTHING SAYS SO** (raised 2026-10-14
   by A1's sitting 8's whole-branch review, M6, deferred as minor): an app keeps the skeleton it was made from, so one made before
   2026-10-13 keeps `passport-ubcshib`'s per-process request cache — and launched as `class` or larger, a CWL sign-in started on one

@@ -2255,3 +2255,27 @@ Same rule: each answer is Rich's own, given in this session to the context, opti
        REV4 named (I1: the fake driver's and the mock's answers, Review Focus 1, the pack sentence, the guide) goes with it in sitting 2's
        revision. Rejected: (b) reading Verdaccio's log; (c) the plan as written.
     So FE-32's sitting 2 may start (its opener first revises the plan to REV4's review, finding by finding, then applies A and B).
+
+    On 2026-11-23 and 2026-11-24, in one working session with Rich (not a coordinated run; no plan) — THE EDGE'S PORTS ON DOCKER
+    DESKTOP 4.97+, AND THE BLUEPRINT'S TWO SCAN-BLOCKED DEPENDENCIES. He wanted the stack up for a demo to a developer at LTIC; it
+    had not been run since 2026-10-16. His answers, in his words:
+    1. The vulnerability database, 5.5 weeks stale: "please run it if you're able" — `make refresh-vulndb` run 2026-11-23 (built
+       2026-11-23T06:28:32Z).
+    2. The edge unreachable after a reboot (Docker Desktop 4.100.0 cannot publish 80/443 on 127.0.0.2/.3 — TRAPS.md): he ran a
+       stopgap script of three relay LaunchDaemons himself (`sudo bash …/edge-relay/setup.sh`, 2026-11-24), then, through the
+       question tool: the proper fix's shape — "Relays + boot aliases (Recommended)": infra/compose.yaml publishes
+       127.0.0.1:7180–7182; `make host-setup` installs three relays AND a boot job that re-adds 127.0.0.2/.3 and loads them;
+       `make host-undo` removes all of it. Rejected: relays only (aliases still by `make up`); keep the stopgap.
+    3. A dry run on real GitHub before the demo: "Yes, dry run (Recommended)" — it found the scan gate refusing every
+       node-ts-mongo@1 build (GHSA-27r3-jxmh-p828 body-parser, GHSA-mrhx-c7xc-m3w5 zod). Put to him as three options (fix the
+       blueprint; demo on fixture-node@1; demo without a live build): "yes please fix the blueprint" — ubc-genai-toolkit-llm 0.7.0
+       -> 0.7.3 (zod 4.6.7, the OpenAI SDK 7.64.0), body-parser 1.20.9 in the skeleton and fixtures/saml-sp.
+    4. The destructive tiers: "Soon: hold the tests" — and, the demo not having happened, "I didn't get a chance to do the demo,
+       so let's make those fixes": both changes' gates run on one tree.
+    TWO SPEC ACTIONS ARE RAISED BY THIS AND ARE NOT APPLIED (ORIENTATION §8, Open): §21's inventory row for Caddy and its divergence
+    7 both state what was true before these two changes.
+    5. The gates on that tree: `pnpm test` 4238/4240 twice and `pnpm test:docker` 315/316 — three reds, none from either change
+       (Vancouver's time-zone data, twice; Docker's empty long log tail, once — TRAPS.md). Put to him as three options (commit the
+       two fixes naming the reds; fix all three first; leave it uncommitted): "Let's fix the tests please, I don't want a failing
+       build." (2026-11-25) — the Postgres image refreshed (16.13 -> 16.16, tzdata 2026a -> 2026f), the Vancouver test's change days
+       moved to 2025's, a `make verify` check that Postgres and Node agree, and the IdP log helper made to survive an empty tail.

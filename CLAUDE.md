@@ -50,7 +50,7 @@ vulnerability database in the console, and FE-45 (Rich, 2026-10-03, 15:28; A2 aw
 - **the offline acceptance** — `scripts/offline-acceptance.sh`, run by hand, because turning the network off from a tool call cuts the
   agent off too;
 - **the second-machine clean clone**;
-- **`make refresh-vulndb`, weekly, with the network on** — next due after **2026-10-22** (`make refresh-vulndb` on 2026-10-15 22:47 PDT, at Rich's standing yes, by B's sitting 5 before its Docker tier, built 2026-10-15T06:30:36Z); past seven days `make doctor` warns and
+- **`make refresh-vulndb`, weekly, with the network on** — next due after **2026-11-30** (`make refresh-vulndb` on 2026-11-23, at Rich's word, built 2026-11-23T06:28:32Z — the first since 2026-10-15, and it refused every `node-ts-mongo@1` build until the blueprint's pins moved: TRAPS.md's newest entry; **build the starter after every refresh**); past seven days `make doctor` warns and
   §13's `scans` item refuses every production launch;
 - **the UBC AI Gateway's virtual key** (`UBC_AI_GATEWAY_API_KEY`; Rich created it 2026-10-03 — **a 30 USD budget** (not the 20 first
   recorded; Rich, 20:56), **expiring 2027-01-01 15:23**, no rpm/tpm limits, all models). Rotate it before then: an expired key answers 401,
@@ -64,11 +64,15 @@ vulnerability database in the console, and FE-45 (Rich, 2026-10-03, 15:28; A2 aw
   with `bash scripts/github-real-repos.sh --delete <name>`, and their `.manifest/repos/<slug>.git` mirrors removed; the listing then read
   ONE repository, **`ask-my-notes` NONE — KEPT** (his own). Re-measure with `bash scripts/github-real-repos.sh` rather than trusting this line. **2026-10-14, three more from Rich's demo day** — `office-hour-slots` (W5's demo prep, W8's proof), `topic-choice` (his sol/luna rehearsal) and `vote-for-lectures` (built live at his 12:00 demo) — unowned since the gentler test tiers' suites emptied 7100 (their containers ran on until the third run's GT2 cleans them); deleting the repositories is his. **2026-10-15, `muddiest-point`** (the third run's W5B walk: a `class` app launched on two members, a
 member killed and replaced; KEPT at Rich's standing permission) — unowned since P11's LANDING 1 suites emptied 7100 (~11:27); its
-containers run on until a cleanup takes them; deleting the repository is his. **The two apps' LEFTOVERS ARE GONE** (his answer 2,
+containers run on until a cleanup takes them; deleting the repository is his. **2026-11-24: the listing reads those FIVE** (`ask-my-notes`, `muddiest-point`, `office-hour-slots`, `topic-choice`, `vote-for-lectures`); two dry-run projects made that day were deleted through the API, which took their repositories with them. **The two apps' LEFTOVERS ARE GONE** (his answer 2,
   the same entry): A1's sitting 2 removed `reading-updates`' and `a8-clocks-1`'s 18 containers (`docker rm -f -v` by name), 6 networks, 12
   volumes, 4 images and 6 LiteLLM users, read back to zero (2026-10-13, ~18:30). The other orphaned mirrors in `.manifest/repos`
   (`dead-app-resources.sh` names them) are left as they are; a new project with one of those slugs is refused `SOURCE_REPOSITORY_EXISTS`;
   removing one is his;
+- **`make host-setup`, once, and a reboot after it** (2026-11-24): Docker Desktop 4.97+ cannot publish 80/443 on the edge's loopback
+  addresses, so the edge is reached through three launchd relays (RUNBOOK, *What this does to your machine*, item 4). Rich installed a
+  STOPGAP of the same three by hand that day; `make host-setup` replaces it with the kept form and adds the boot job. Whether both come
+  back after a restart is unmeasured — `make doctor` says;
 - **the `MANIFEST_APP_PLAN_MODEL=default-chat-large` line in `.env` — no longer needed, and Rich's to remove**: the faculty front-end's
   two `ask-my-notes` defects are FIXED on manifest-app's `main` (`ec7cf43`: it plans on the first model the session offers; `e25cdd2`: a
   fault's change sees the app's output — the coordinated run's A1, 2026-10-08; the platform's two were `1e96502`). The line is harmless:
