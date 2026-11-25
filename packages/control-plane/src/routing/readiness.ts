@@ -184,7 +184,7 @@ const PROBE_IMAGE = 'curlimages/curl:8.11.1'
  *
  * THIS IS A PORT IN A PROBE URL AND NEVER IN A PERSON'S. The faculty-facing URL is
  * `https://<slug>.manifest.internal` with no port, which is why the host publishes
- * `srv1` on `127.0.0.3:443` at all (infra/compose.yaml says so in its own words).
+ * `srv1` on `127.0.0.3:443` at all (through its relay — infra/compose.yaml says why).
  * Only the probe carries it, and only for production.
  *
  * ONE COPY, shared by both probes, for the reason `curlThroughEdge` is shared: a

@@ -382,12 +382,16 @@ EXPECT_FILES=253
 # EXPECT_DOCTOR 22 -> 23 (2026-10-15, the load rehearsal plan's sitting 2, Task 2): the load generator's image,
 # manifest/vegeta:<the lock's version>, in the daemon and labelled with the archive the lock pins. Measured: 23 checks, 0
 # failed, 0 warnings.
-EXPECT_DOCTOR=23
+# EXPECT_DOCTOR 23 -> 24 (2026-11-24, out of plan, with Rich): the edge's three relays are listening — Docker Desktop
+# 4.97+ cannot publish 80/443 on a loopback alias, so launchd carries them (infra/lib/common.sh). Measured: 24 checks.
+EXPECT_DOCTOR=24
 # EXPECT_VERIFY 64 -> 66 (2026-10-03, the faculty-ready plan's sitting 5, Task 9): the IdP's session store is
 # ssp_store's own and cannot read the SP metadata; ssp_ro cannot read the session store.
 # EXPECT_VERIFY 66 -> 67 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): LiteLLM holds the gateway key
 # .env holds, by fingerprint, a verdict only (its Decision 4). Measured: 67 checks, 0 failed, 0 warnings — `matches`.
-EXPECT_VERIFY=67
+# EXPECT_VERIFY 67 -> 69 (2026-11-24/25, the same session): the running edge publishes the three ports the relays forward
+# to, and Postgres and this machine's Node agree on Vancouver's clock (tzdata). Measured: 69 checks, 0 failed, 0 warnings.
+EXPECT_VERIFY=69
 
 STEPS=""
 FAILED=0

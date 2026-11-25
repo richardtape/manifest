@@ -135,7 +135,8 @@ check "the edge serves two listeners, internal and public"  check_two_servers
 #    ADDRESS from the host and by PORT from a container: a production app's readiness
 #    probe runs inside one, where both servers sit at the edge's single address, so it
 #    reaches srv1 by naming `MANIFEST_EDGE_PUBLIC_PORT`. That default and the
-#    CONTAINER-SIDE half of compose's `127.0.0.3:443:8443` are one number in two files.
+#    CONTAINER-SIDE half of compose's `127.0.0.1:7182:8443` (the public listener, which
+#    127.0.0.3:443's relay forwards to) are one number in two files.
 #    Disagree, and every production deploy's probe reads the INTERNAL server, finds no
 #    route, and rolls back after fifteen seconds with a message about the wildcard —
 #    which names neither file. Two files that must agree get a check, not trust.
@@ -147,11 +148,11 @@ check_public_listener() {
   # this check read the default as absent and go red. Measured here. The setting's name
   # and its `default(<n>)` are what this cares about.
   cfg_port="$(sed -n 's/.*MANIFEST_EDGE_PUBLIC_PORT:.*default(\([0-9]*\)).*/\1/p' packages/control-plane/src/config.ts)"
-  compose_port="$(sed -n 's/^[[:space:]]*-[[:space:]]*"'"$PUBLIC_EDGE_IP"':443:\([0-9]*\)".*/\1/p' infra/compose.yaml)"
+  compose_port="$(sed -n 's/^[[:space:]]*-[[:space:]]*"127\.0\.0\.1:'"$PUBLIC_EDGE_HTTPS_PORT"':\([0-9]*\)".*/\1/p' infra/compose.yaml)"
   # Emptiness is its own failure: a `sed` that matched nothing would otherwise compare
   # '' with '' and pass. Both are asserted non-empty before they are compared.
   [ -n "$cfg_port" ] || { echo "config.ts states no MANIFEST_EDGE_PUBLIC_PORT default"; return 1; }
-  [ -n "$compose_port" ] || { echo "compose.yaml publishes nothing on $PUBLIC_EDGE_IP:443"; return 1; }
+  [ -n "$compose_port" ] || { echo "compose.yaml publishes nothing on 127.0.0.1:$PUBLIC_EDGE_HTTPS_PORT (common.sh's PUBLIC_EDGE_HTTPS_PORT)"; return 1; }
   [ "$cfg_port" = "$compose_port" ] || {
     echo "the public listener's port disagrees: config.ts=$cfg_port compose.yaml=$compose_port"
     return 1
@@ -161,6 +162,51 @@ check_public_listener() {
   echo "the public address answered: $body"; return 1
 }
 check "the public listener answers a production name on $PUBLIC_EDGE_IP"  check_public_listener
+
+# 2b. WHAT DOCKER PUBLISHES IS WHAT THE RELAYS FORWARD TO (2026-11-24). Two files state the three
+#     numbers — infra/lib/common.sh, which `make host-setup` writes the relays from, and
+#     infra/compose.yaml — and a relay that forwards to a port nothing publishes is a refused
+#     connection that reads as "the edge is down". Asked of the RUNNING container, not of the
+#     file: a Docker that could not bind a port starts the container with none (measured
+#     2026-11-24, Docker Desktop 4.100.0), and the file is right while the edge is unreachable.
+check_edge_published() {
+  local got want
+  got="$(docker inspect manifest-caddy --format '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}}={{.HostIp}}:{{.HostPort}} {{end}}{{end}}' 2>/dev/null)"
+  for want in "80/tcp=127.0.0.1:$EDGE_HTTP_PORT" "443/tcp=127.0.0.1:$EDGE_HTTPS_PORT" "8443/tcp=127.0.0.1:$PUBLIC_EDGE_HTTPS_PORT"; do
+    case " $got" in
+      *" $want "*) ;;
+      *) echo "the running edge does not publish $want — it publishes: ${got:-nothing}"; return 1 ;;
+    esac
+  done
+  echo "$got"
+}
+check "the running edge publishes the three ports the host's relays forward to"  check_edge_published
+
+# 2c. POSTGRES AND THIS MACHINE'S NODE AGREE ON VANCOUVER (2026-11-25). They carry two copies of
+#     the time-zone data, and the platform counts a "Vancouver day" in BOTH: Postgres's
+#     `now() AT TIME ZONE 'America/Vancouver'` (a person's intake keys a day, ai/intake.ts) and
+#     Node's `Intl`. tzdata 2026e made Vancouver UTC−07:00 all year; on 2026-11-24 the host had it
+#     and `postgres:16-alpine` — a floating tag whose local image was from April (2026a) — did not,
+#     so the database's day turned an hour late and two tests went red with nothing naming why.
+#     Asked of a WINTER instant, where the editions differ, and of each side's own answer.
+check_vancouver_agrees() {
+  local at='2027-01-15T12:00:00Z' pg node
+  pg="$(docker exec manifest-postgres psql -U manifest -d manifest_control -Atc \
+    "select to_char(timestamptz '$at' at time zone 'America/Vancouver', 'YYYY-MM-DD HH24:MI')" 2>&1)" \
+    || { echo "could not ask manifest-postgres: $pg"; return 1; }
+  node="$(node -e '
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+      hourCycle: "h23" }).formatToParts(new Date(process.argv[1])).map((x) => [x.type, x.value]))
+    console.log(`${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`)' "$at" 2>&1)" \
+    || { echo "could not ask node: $node"; return 1; }
+  [ "$pg" = "$node" ] || {
+    echo "$at is $pg in Vancouver to manifest-postgres and $node to this machine's Node — one copy of the time-zone data is stale. Postgres's is its image's: docker pull postgres:16-alpine && make up"
+    return 1
+  }
+  echo "$at is $pg in Vancouver to both"
+}
+check "Postgres and this machine's Node agree on Vancouver's clock"  check_vancouver_agrees
 
 # 3. THE ONE THAT WOULD CATCH A LEAK, and §12's claim stated as a measurement: a route
 #    bound to the wrong listener is SIMPLY UNREACHABLE. Neither cross-probe may produce a

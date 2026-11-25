@@ -255,7 +255,7 @@ const envSchema = z.object({
    *
    * The readiness probe runs from a container (S1: a host process cannot reach a
    * container address on Docker Desktop), so a PRODUCTION app's probe is the one
-   * caller that needs this. `infra/compose.yaml`'s `127.0.0.3:443:8443` is the other
+   * caller that needs this. `infra/compose.yaml`'s `127.0.0.1:7182:8443` is the other
    * half of the pair, and `make verify` holds the two equal rather than trusting two
    * files to agree.
    */

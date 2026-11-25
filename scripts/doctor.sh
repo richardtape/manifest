@@ -311,11 +311,29 @@ check "/etc/resolver/$ZONE installed and correct"  check_resolver
 check_aliases() {
   for ip in "$EDGE_IP" "$PUBLIC_EDGE_IP"; do
     ifconfig lo0 | grep -q "inet $ip" \
-      || { echo "$ip not on lo0 — Docker will refuse to bind Caddy. Lost on every reboot; \`make up\` re-adds it."; return 1; }
+      || { echo "$ip not on lo0 — nothing can reach the edge on it. Lost on every reboot; \`make host-setup\`'s boot job re-adds it, and so does \`make up\`."; return 1; }
   done
   echo "$EDGE_IP and $PUBLIC_EDGE_IP present on lo0"
 }
 check "both loopback aliases exist"  check_aliases
+
+# THE EDGE'S RELAYS (2026-11-24). Docker Desktop 4.97+ cannot publish 80 or 443 on a loopback
+# alias, so launchd carries EDGE_IP:80, EDGE_IP:443 and PUBLIC_EDGE_IP:443 to the high ports the
+# edge publishes on 127.0.0.1 (infra/lib/common.sh). It asks the SOCKET: launchd answers on a
+# relay's port whether or not Caddy is up behind it, so this works with nothing running — which
+# is this script's bar — and fails only when a relay is absent. `make verify` asks the other
+# half, that the running edge publishes what they forward to.
+check_edge_relays() {
+  local label addr port target missing=""
+  while IFS=: read -r label addr port target; do
+    nc -z -w 2 "$addr" "$port" 2>/dev/null || missing="$missing $label($addr:$port)"
+  done <<RELAYS
+$(edge_relays)
+RELAYS
+  [ -z "$missing" ] || { echo "not listening:$missing — \`make host-setup\` installs them"; return 1; }
+  echo "$EDGE_IP:80, $EDGE_IP:443 and $PUBLIC_EDGE_IP:443 are held by launchd, forwarding to 127.0.0.1:$EDGE_HTTP_PORT, :$EDGE_HTTPS_PORT and :$PUBLIC_EDGE_HTTPS_PORT"
+}
+check "the edge's three relays are listening"  check_edge_relays
 
 # The split's HOST answer — the half that would take the console down if it regressed.
 # BOTH DIRECTIONS MATTER AND THE SECOND EARNS ITS PLACE: a check that only asserts the

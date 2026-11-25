@@ -93,17 +93,23 @@ services:
     networks:
       platform: { ipv4_address: 10.89.0.10 }
     ports:
-      # Real 80/443, on the loopback ALIAS. Valet keeps 127.0.0.1:80 and :443 and
-      # neither is aware of the other. A PORT IN THE URL WOULD BREAK the parity
-      # property §9 needs, so an override port is not an acceptable fallback here.
-      - "127.0.0.2:80:80"
-      - "127.0.0.2:443:443"
+      # A PERSON STILL REACHES THE EDGE ON REAL 80/443, on the loopback ALIAS — Valet keeps
+      # 127.0.0.1:80 and :443 and neither is aware of the other — and A PORT IN THE URL WOULD
+      # BREAK the parity property §9 needs. But DOCKER NO LONGER PUBLISHES THOSE PORTS
+      # (2026-11-24): Docker Desktop 4.97+ has no privileged helper and binds a port below
+      # 1024 as 0.0.0.0:<port>, which Valet's nginx makes impossible — the container then runs with
+      # NO published port at all, the admin API included. So Docker publishes three high ports
+      # on 127.0.0.1 and launchd's relays (`make host-setup`) carry 127.0.0.2:80, 127.0.0.2:443
+      # and 127.0.0.3:443 to them. The three numbers are infra/lib/common.sh's EDGE_HTTP_PORT,
+      # EDGE_HTTPS_PORT and PUBLIC_EDGE_HTTPS_PORT; `make verify` holds the two files equal.
+      - "127.0.0.1:7180:80"
+      - "127.0.0.1:7181:443"
       # §12's PUBLIC listener (P6a, R3): production only, on its own address so the
       # faculty-facing URL carries no port. `srv1` binds :8443 INSIDE the container —
       # two servers in one container, because a second container means a second
       # caddy-data volume, a second internal CA, and every certificate the developer
-      # trusted being wrong. The host still reaches it on 443.
-      - "127.0.0.3:443:8443"
+      # trusted being wrong. The host still reaches it on 127.0.0.3:443, through its relay.
+      - "127.0.0.1:7182:8443"
       - "127.0.0.1:7119:2019"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -117,6 +123,9 @@ services:
       retries: 12
 
   postgres:
+    # A FLOATING TAG, deliberately — and its TIME-ZONE DATA is the image's (2026-11-25): an image
+    # pulled in April still had Vancouver changing its clocks in November, an hour off the host.
+    # `make verify` compares the two and says to pull; `docker pull postgres:16-alpine && make up`.
     image: postgres:16-alpine
     container_name: manifest-postgres
     restart: unless-stopped

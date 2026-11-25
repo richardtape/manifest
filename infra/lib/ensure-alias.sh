@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# NEITHER loopback alias survives a reboot (S7), and Docker refuses to bind Caddy
-# without them. Called by BOTH `make seed` and `make up`. Prompts ONLY when an alias
+# NEITHER loopback alias survives a reboot (S7), and they are the addresses a person
+# reaches the edge on. Since 2026-11-24 `make host-setup`'s boot job re-adds them (and
+# loads the relays that sit on them — infra/lib/common.sh); this is what does it on a
+# machine where that job has not run. Called by BOTH `make seed` and `make up`. Prompts ONLY when an alias
 # is actually missing, and prints the command before running it — nothing privileged
 # happens silently.
 #
@@ -20,7 +22,7 @@ done
 
 cat <<EOS
 These loopback aliases are missing:$missing
-They are lost on every reboot, and Caddy cannot bind its listeners without them.
+They are lost on every reboot, and nothing reaches the edge without them.
 Running:
 
 $(for ip in $missing; do echo "    sudo ifconfig lo0 alias $ip up"; done)

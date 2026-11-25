@@ -97,9 +97,11 @@ docker run --rm -v manifest-grype-db:/db \
   -e GRYPE_DB_CACHE_DIR=/db anchore/grype:v0.118.0 db update
 
 echo "5/6  minting the platform CA"
-# Caddy publishes on 127.0.0.2:80/443, so the alias must exist before it starts —
-# otherwise Docker refuses with "can't assign requested address". Calling the
-# same guard `make up` uses is what removes S7's run-the-script-twice dance.
+# The aliases are what a person reaches the edge on. Since 2026-11-24 Docker publishes the
+# edge on 127.0.0.1's high ports and `make host-setup`'s relays carry the aliases' 80/443 to
+# them (infra/lib/common.sh), so Caddy starts without them — but the same guard `make up`
+# uses still runs here, so a seeded machine is one whose addresses exist. The relays are NOT
+# asked for here: `make host-setup` needs the CA this step mints, so it runs after `make seed`.
 bash infra/lib/ensure-alias.sh
 $COMPOSE up -d dns-containers dns-host caddy
 mkdir -p infra/ca

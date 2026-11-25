@@ -55,7 +55,7 @@ describe('configuration', () => {
    * it is the one caller.
    *
    * The default is asserted here and `make verify` holds it equal to the
-   * container-side half of `infra/compose.yaml`'s `127.0.0.3:443:8443`, which is the
+   * container-side half of `infra/compose.yaml`'s `127.0.0.1:7182:8443`, which is the
    * other file that states this number. The override case is not decoration either:
    * it is a `z.coerce.number()`, so it reads a STRING out of the environment, and
    * without a test the coercion is a thing nobody has ever run.

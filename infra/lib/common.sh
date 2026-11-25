@@ -15,6 +15,30 @@ EDGE_IP="127.0.0.2"       # the lo0 alias Caddy's INTERNAL listener binds, so Va
 # hostname parity §9 needs — so the faculty-facing URL stays https://<slug>.manifest.internal.
 # Additive, like EDGE_IP: Valet keeps 127.0.0.1 and `make host-undo` removes both.
 PUBLIC_EDGE_IP="127.0.0.3"
+# WHERE DOCKER PUBLISHES THE EDGE, AND WHAT CARRIES 80/443 TO IT (2026-11-24). Docker Desktop
+# 4.97 and later has no privileged helper: it binds a port below 1024 as `0.0.0.0:<port>`, which
+# Valet's nginx on 127.0.0.1:80/443 makes impossible (`listen tcp4 0.0.0.0:443: bind: address already in
+# use`, measured on 4.100.0). So the edge publishes three HIGH ports on 127.0.0.1, and launchd —
+# root, installed by `make host-setup` — holds 80 and 443 on EDGE_IP and 443 on PUBLIC_EDGE_IP and
+# hands each connection to `nc`, running as nobody. The URLs are unchanged: no port in any of them.
+# infra/compose.yaml states the same three numbers; `make verify` holds the two files equal.
+EDGE_HTTP_PORT=7180          # EDGE_IP:80          -> srv0's :80  (the redirect)
+EDGE_HTTPS_PORT=7181         # EDGE_IP:443         -> srv0's :443
+PUBLIC_EDGE_HTTPS_PORT=7182  # PUBLIC_EDGE_IP:443  -> srv1's :8443
+# The relays: one launchd job each, loaded by `local.manifest.edge-boot` AFTER it has put both
+# aliases back — a socket on an address lo0 does not have yet cannot be made, and a job loaded
+# straight from /Library/LaunchDaemons at boot would race the aliases. Hence a directory of
+# their own, which launchd does not read by itself.
+EDGE_RELAY_DIR="/Library/Application Support/Manifest"
+EDGE_BOOT_LABEL="local.manifest.edge-boot"
+# label:address:port:caddy's published port — one line per relay, read with `IFS=:`.
+edge_relays() {
+  cat <<RELAYS
+local.manifest.edge-http:$EDGE_IP:80:$EDGE_HTTP_PORT
+local.manifest.edge-https:$EDGE_IP:443:$EDGE_HTTPS_PORT
+local.manifest.edge-public:$PUBLIC_EDGE_IP:443:$PUBLIC_EDGE_HTTPS_PORT
+RELAYS
+}
 
 # The Manifest IdP's ONE name. SAML is browser-mediated, so the IdP needs a URL
 # that is identical from the host, from a container and from `curl` — C1's bar.

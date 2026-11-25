@@ -93,7 +93,7 @@ const { caddyServers: SERVERS, edgePublicPort: PUBLIC_PORT } = loadConfig({
 
 /**
  * The internal server's container-side port, and it is a literal on purpose: :443 is
- * where the edge listens for everything, it is `infra/compose.yaml`'s `127.0.0.2:443:443`,
+ * where the edge listens for everything, it is `infra/compose.yaml`'s `127.0.0.1:7181:443`,
  * and there is no setting for it. Decision 15: the PROBE carries a port, a person's
  * URL does not.
  */
