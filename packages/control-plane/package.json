@@ -33,7 +33,7 @@
     "@types/ws": "8.18.1",
     "ajv": "8.20.0",
     "drizzle-kit": "^0.31.10",
-    "ubc-genai-toolkit-llm": "0.7.0",
+    "ubc-genai-toolkit-llm": "0.7.3",
     "ws": "8.21.3",
     "xml-crypto": "6.1.2"
   }

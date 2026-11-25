@@ -255,15 +255,18 @@ describe("node-ts-mongo@1's AI component, on the wire (§10, S3)", () => {
   }
 
   it(
-    'the fake gateway reproduces S3 Evidence 8: the toolkit alone, with no option, returns 192',
+    'S3 Evidence 8 is gone on the pinned toolkit: with no option it still returns 768',
     async () => {
-      // THE POSITIVE CONTROL for every 768 below. Without it, "768 arrived" could be a
-      // fake that returns floats however it is asked, which would prove nothing about
-      // the option.
+      // UNTIL 2026-11-24 THIS ASSERTED THE DEFECT: on ubc-genai-toolkit-llm 0.7.0 (the
+      // OpenAI SDK 4.x) an embed() with no option came back as 192 near-zero values,
+      // and that was the positive control for every 768 below. 0.7.3 carries the
+      // OpenAI SDK 7.x, which no longer misreads a float list it asked for as base64 —
+      // measured here the day the pin moved (GHSA-mrhx-c7xc-m3w5). The skeleton's
+      // obligation to pass `encoding_format: 'float'` stays: apps created before the
+      // move hold 0.7.0 in their own lockfiles, and the option costs nothing.
       const result = await runApp('embed-without-format', both())
       expect(result.error).toBeUndefined()
-      expect(result.dims).toBe(DIMENSIONS / 4)
-      expect(recorded[0]?.body).toMatchObject({ encoding_format: 'base64' })
+      expect(result.dims).toBe(DIMENSIONS)
     },
     scaled(30_000),
   )

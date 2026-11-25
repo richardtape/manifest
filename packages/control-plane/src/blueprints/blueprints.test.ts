@@ -287,11 +287,33 @@ describe('node-ts-mongo@1 (P4a Task 12)', () => {
     // express 4.22.2's `~2.0.7` to 2.0.7, and no agent may change the stack. One row per
     // advisory that has refused a build. The SAML fixture too: it is held to the skeleton's
     // versions above, and its `trust proxy` is what the identity tier drives through the edge.
-    const FIXED = [
+    //
+    // 2026-11-24: the refresh of 2026-11-23 learned GHSA-27r3-jxmh-p828 (body-parser below
+    // 1.20.9; express 4.22.2 asks `~1.20.5`) and GHSA-mrhx-c7xc-m3w5 (zod below 4.6.6 — no
+    // 3.x release is fixed), and every node-ts-mongo build was refused again. zod is in the
+    // skeleton alone, as ubc-genai-toolkit-llm's dependency: 0.7.0 asks `^3.25.0`, 0.7.3
+    // asks `^4.6.7`, so the fix is the toolkit's pin (below), not an override.
+    const skeletonLock = join(
+      await dirOf('node-ts-mongo@1')(),
+      'skeleton/package-lock.json',
+    )
+    const FIXED: {
+      name: string
+      fixedIn: number[]
+      advisory: string
+      only?: string
+    }[] = [
       { name: 'proxy-addr', fixedIn: [2, 0, 8], advisory: 'GHSA-jqcg-44mw-7w3h' },
+      { name: 'body-parser', fixedIn: [1, 20, 9], advisory: 'GHSA-27r3-jxmh-p828' },
+      {
+        name: 'zod',
+        fixedIn: [4, 6, 6],
+        advisory: 'GHSA-mrhx-c7xc-m3w5',
+        only: skeletonLock,
+      },
     ]
     const lockfiles = [
-      join(await dirOf('node-ts-mongo@1')(), 'skeleton/package-lock.json'),
+      skeletonLock,
       fileURLToPath(
         new URL('../../../../fixtures/saml-sp/package-lock.json', import.meta.url),
       ),
@@ -301,7 +323,8 @@ describe('node-ts-mongo@1 (P4a Task 12)', () => {
       const { packages } = JSON.parse(await readFile(path, 'utf8')) as {
         packages: Record<string, { version?: string; resolved?: string }>
       }
-      for (const { name, fixedIn, advisory } of FIXED) {
+      for (const { name, fixedIn, advisory, only } of FIXED) {
+        if (only !== undefined && only !== path) continue
         // Every copy, nested ones included: npm installs a second version under its dependent.
         const copies = Object.entries(packages).filter(
           ([key]) =>
@@ -380,7 +403,7 @@ describe("node-ts-mongo@1's AI half (P4b Task 10)", () => {
     expect(d.provides.ai).toBe(true)
     // C6/D30: exact, never a range — a caret would let the contract drift under the
     // test that exists to catch drift. `descriptorSchema` refuses ranges already.
-    expect(d.pinned_dependencies).toMatchObject({ 'ubc-genai-toolkit-llm': '0.7.0' })
+    expect(d.pinned_dependencies).toMatchObject({ 'ubc-genai-toolkit-llm': '0.7.3' })
 
     // THE OTHER SIDE of a comparison Task 3 could only make one-sidedly, because the
     // blueprint had no AI half then. §16's AI-path tier and `ai-component.test.ts`

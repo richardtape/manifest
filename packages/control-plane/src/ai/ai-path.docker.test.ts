@@ -74,26 +74,25 @@ describeDocker('AI-path regression (§16, S3 Evidence 8 and 9)', () => {
     const installed = JSON.parse(
       await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
     ) as { devDependencies: Record<string, string> }
-    expect(installed.devDependencies['ubc-genai-toolkit-llm']).toBe('0.7.0')
+    expect(installed.devDependencies['ubc-genai-toolkit-llm']).toBe('0.7.3')
   })
 
-  it('embeds at 768 dimensions WITH encoding_format float, and 192 without', async () => {
+  it('embeds at 768 dimensions with encoding_format float, and without it too', async () => {
     // `embed` returns an EmbeddingResponse — `{ embeddings: number[][], model, … }` —
-    // NOT a bare array. Read off ubc-genai-toolkit-llm 0.7.0's own types.d.ts.
+    // NOT a bare array. Read off ubc-genai-toolkit-llm's own types.d.ts (0.7.0; unchanged in 0.7.3).
     const llm = makeToolkit()
     const good = await llm.embed(['manifest'], { encoding_format: 'float' })
     expect(good.embeddings[0]).toHaveLength(768)
     expect(good.embeddings[0]!.slice(0, 3).every((v) => v === 0)).toBe(false)
 
-    // THE DEFECT, asserted as a defect. The OpenAI SDK >= 4.75 defaults
-    // encoding_format to base64 and decodes with toFloat32Array; LiteLLM's Ollama path
-    // returns a plain float list; 768 floats coerced to bytes read back as 192
-    // near-zero float32s, with no error anywhere. Asserting the WRONG value is what
-    // makes the right one meaningful — if this line ever fails, LiteLLM or the SDK
-    // changed and the blueprint's obligation may have moved.
-    const bad = await llm.embed(['manifest'])
-    expect(bad.embeddings[0]).toHaveLength(192)
-    expect(bad.embeddings[0]!.slice(0, 3)).toEqual([0, 0, 0])
+    // UNTIL 2026-11-24 THIS ASSERTED THE DEFECT (S3 Evidence 8): on the toolkit's 0.7.0
+    // (the OpenAI SDK 4.x) the same call with no option came back as 192 near-zero
+    // float32s, with no error anywhere. 0.7.3 carries the OpenAI SDK 7.x, which reads
+    // LiteLLM's plain float list as what it is. Asserted so that a regression in either
+    // direction — the SDK or LiteLLM's Ollama path — fails here by name.
+    const bare = await llm.embed(['manifest'])
+    expect(bare.embeddings[0]).toHaveLength(768)
+    expect(bare.embeddings[0]!.slice(0, 3).every((v) => v === 0)).toBe(false)
   })
 
   it('streams NON-EMPTY content, which a thinking model does not', async () => {
