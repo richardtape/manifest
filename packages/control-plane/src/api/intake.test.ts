@@ -146,24 +146,35 @@ describe('intake sessions (Spec action 5, FE-1)', () => {
   })
 
   /**
-   * THE TEST'S OWN CLOCK, on the days Vancouver's changes (the whole-branch review's deferred triage):
+   * THE TEST'S OWN CLOCK, on the days Vancouver's changed (the whole-branch review's deferred triage):
    * the test below compares rows with `vancouverMidnight()`, and a midnight computed with NOW's offset
-   * is an hour out for the rest of the day the clocks change — the test goes red every such day,
-   * first on 2026-11-01. Asked of the helper, because the day the SQL counts is Postgres's `now()`,
-   * which no fake timer reaches. An ordinary day is the positive control.
+   * is an hour out for the rest of a day the clocks change. Asked of the helper, because the day the
+   * SQL counts is Postgres's `now()`, which no fake timer reaches. An ordinary day is the positive
+   * control.
+   *
+   * THE CHANGE DAYS ARE 2025's, DELIBERATELY (2026-11-25). This asserted 2026-11-01 and 2027-03-14
+   * until tzdata 2026e: British Columbia stopped changing its clocks, Vancouver is UTC−07:00 all
+   * year from 2026, and neither day is a change day any more — the assertion for 2027-03-14 went red
+   * on the first machine whose Node carried the new rules. Days already past cannot be legislated
+   * away, so they hold whatever the time-zone data's edition.
+   *
+   * AND THE TEST BELOW NEEDS POSTGRES AND NODE TO AGREE ON VANCOUVER. They are two copies of the
+   * time-zone data: the same day `manifest-postgres` (tzdata 2026a, an image from April) still put
+   * Vancouver at −08:00 in November, an hour behind this process, and the eleventh key was minted.
+   * `make verify` holds the two equal now, and says which is stale.
    */
-  it('finds Vancouver’s midnight at MIDNIGHT’S offset, on the days the clocks change too', () => {
+  it('finds Vancouver’s midnight at MIDNIGHT’S offset, on the days the clocks changed too', () => {
     // An ordinary day, PDT all day: 00:00 −07:00.
     expect(vancouverMidnight(new Date('2026-09-29T19:00:00Z'))).toBe(
       Date.parse('2026-09-29T07:00:00Z'),
     )
-    // 2026-11-01: PDT until 02:00 local (09:00Z), so midnight was 00:00 −07:00 — asked at noon PST.
-    expect(vancouverMidnight(new Date('2026-11-01T20:00:00Z'))).toBe(
-      Date.parse('2026-11-01T07:00:00Z'),
+    // 2025-11-02: PDT until 02:00 local (09:00Z), so midnight was 00:00 −07:00 — asked at noon PST.
+    expect(vancouverMidnight(new Date('2025-11-02T20:00:00Z'))).toBe(
+      Date.parse('2025-11-02T07:00:00Z'),
     )
-    // 2027-03-14: PST until 02:00 local (10:00Z), so midnight was 00:00 −08:00 — asked at noon PDT.
-    expect(vancouverMidnight(new Date('2027-03-14T19:00:00Z'))).toBe(
-      Date.parse('2027-03-14T08:00:00Z'),
+    // 2025-03-09: PST until 02:00 local (10:00Z), so midnight was 00:00 −08:00 — asked at noon PDT.
+    expect(vancouverMidnight(new Date('2025-03-09T19:00:00Z'))).toBe(
+      Date.parse('2025-03-09T08:00:00Z'),
     )
   })
 

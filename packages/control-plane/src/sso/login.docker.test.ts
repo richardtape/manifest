@@ -6,7 +6,7 @@ import { renderSpMetadata } from './metadata-store.js'
 import {
   idpLogin,
   startSamlSp,
-  idpLogTail,
+  idpLogLastLine,
   withRegisteredMetadata,
   withRegisteredSp,
   type SamlSpHandle,
@@ -182,18 +182,25 @@ describeDocker('an SP that does not sign, against a row that requires signing', 
       entityId: entity.entityId,
     })
     // The IdP's error page says only "Unhandled exception"; the reason is in its
-    // log. Counted before and after, so a line left by an earlier run cannot
-    // stand in for a refusal that did not happen.
+    // log. The LAST such line is read before and after, so a line left by an earlier
+    // run cannot stand in for a refusal that did not happen (`idpLogLastLine` says why
+    // it is a line and not a count).
     const NEEDLE = 'no signature found on message'
-    const occurrences = (text: string) => text.split(NEEDLE).length - 1
-    const before = occurrences(await idpLogTail())
+    const before = await idpLogLastLine(NEEDLE)
     await withRegisteredMetadata(
       entity.entityId,
       renderSpMetadata(entity, keypair),
       async () => {
         const result = await idpLogin(sp, { user: 'student', password: 'student' })
         expect(result.status).not.toBe(200)
-        expect(occurrences(await idpLogTail())).toBeGreaterThan(before)
+        const after = await idpLogLastLine(NEEDLE)
+        expect(
+          after,
+          'the IdP logged no refusal naming a missing signature',
+        ).toBeDefined()
+        expect(after, 'the newest refusal in the log is the one from before').not.toBe(
+          before,
+        )
       },
     )
   }, 300_000)

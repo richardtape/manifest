@@ -383,18 +383,51 @@ export async function startSamlSp(input: {
  */
 export async function idpLogTail(lines = 500): Promise<string> {
   const engine = createEngineClient({ socketPath: resolveSocketPath() })
-  const res = await engine.stream(
-    `/containers/manifest-idp/logs?stdout=true&stderr=true&tail=${lines}`,
-  )
-  try {
-    const out: string[] = []
-    for await (const line of demux(res as unknown as AsyncIterable<Buffer>)) {
-      out.push(line.text)
+  const read = async (tail: number): Promise<string> => {
+    const res = await engine.stream(
+      `/containers/manifest-idp/logs?stdout=true&stderr=true&tail=${tail}`,
+    )
+    try {
+      const out: string[] = []
+      for await (const line of demux(res as unknown as AsyncIterable<Buffer>)) {
+        out.push(line.text)
+      }
+      return out.join('\n')
+    } finally {
+      res.destroy()
     }
-    return out.join('\n')
-  } finally {
-    res.destroy()
   }
+  // A TAIL THAT REACHES INTO A ROTATED LOG FILE COMES BACK EMPTY — zero bytes and a 200 —
+  // on Docker Engine 29.9.3's `local` log driver (measured 2026-11-24: `tail=400` and
+  // `tail=500` empty, `tail=200` 107 kB, `since=` empty whatever it is asked; `docker logs
+  // --tail 500` the same). Where the boundary sits depends on how long the IdP has been up,
+  // so no one number is safe: ask for less until something answers. An empty log is not a
+  // quiet IdP — it has logged its own start — so nothing at any size is said, not returned.
+  for (const tail of [lines, 200, 50, 10].filter((n, i) => i === 0 || n < lines)) {
+    const text = await read(tail)
+    if (text.length > 0) return text
+  }
+  throw new Error(
+    "manifest-idp's log read back EMPTY at every tail size. Docker's `local` log driver " +
+      'returns nothing for a tail that crosses a rotated file; `docker logs --tail 10 ' +
+      'manifest-idp` says whether it answers at all.',
+  )
+}
+
+/**
+ * The LAST line of the IdP's log that carries `needle`, or `undefined`.
+ *
+ * WHAT A TEST COMPARES BEFORE AND AFTER, rather than a count: a count over a tail falls
+ * when old lines scroll out of it, and `idpLogTail` may answer with a shorter tail the
+ * second time than the first. An Apache error line opens with its own microsecond
+ * timestamp, pid and client port, so a NEW refusal is a DIFFERENT last line — and a line
+ * left by an earlier run is the same one, which is what the comparison exists to refuse.
+ */
+export async function idpLogLastLine(needle: string): Promise<string | undefined> {
+  return (await idpLogTail())
+    .split('\n')
+    .filter((line) => line.includes(needle))
+    .at(-1)
 }
 
 export interface LoginResult {
