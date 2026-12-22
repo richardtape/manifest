@@ -184,6 +184,42 @@ for (const s of [400, 401, 403, 404, 408, 413, 422, 429, 500, 502, 503]) {
   }
 }
 
+/**
+ * TWO FALLBACKS, IN ORDER (2026-12-21): a primary answering the first status, whose FIRST fallback answers the second
+ * and whose last is the `FALLBACK` every other case shares. Each has a first fallback of its own, so its calls count
+ * apart.
+ */
+const TWO: Record<string, { primary: string; first: string }> = {
+  't-401-ok': { primary: 's401', first: 'ok' },
+  't-400-ok': { primary: 's400', first: 'ok' },
+  't-413-ok': { primary: 's413', first: 'ok' },
+  't-400-400': { primary: 's400', first: 's400' },
+  't-400-503': { primary: 's400', first: 's503' },
+  't-422-ok': { primary: 's422', first: 'ok' },
+  't-503-422': { primary: 's503', first: 's422' },
+  't-503-422s': { primary: 's503', first: 's422' },
+  't-line': { primary: 's401', first: 's400' },
+}
+for (const p of ['s401', 's503'])
+  for (const f of ['s400', 's401', 's413', 's503'])
+    for (const how of ['plain', 'stream'])
+      TWO[`t-${p}-${f}-${how}`] = { primary: p, first: f }
+for (const how of ['plain', 'stream']) {
+  TWO[`t-400-${how}`] = { primary: 's400', first: 'ok' }
+  TWO[`t-spend-${how}`] = { primary: 's401', first: 's400' }
+}
+/** A first fallback whose deployment is deleted once it is in the lists, and the primaries that name it. */
+const GONE = probe('gone')
+const GONE_PRIMARIES: Record<string, string> = {
+  'g-400-false': 's400',
+  'g-400-true': 's400',
+  'g-503-false': 's503',
+  'g-503-true': 's503',
+}
+const first = (c: string): string => probe(`${c}-first`)
+/** Dearer than `FALLBACK`'s 1e-6, so a charge says which model answered. */
+const FIRST_PRICE = 7e-6
+
 interface Answer {
   status: number
   fellBack: string | null
@@ -227,7 +263,7 @@ describeDocker(
       key: false,
     }
 
-    async function register(name: string, apiBase: string): Promise<void> {
+    async function register(name: string, apiBase: string, price = 1e-6): Promise<void> {
       await client.post('/model/new', {
         model_name: name,
         litellm_params: {
@@ -237,8 +273,8 @@ describeDocker(
           // One attempt, so a status is never retried into a different answer; 5 s for the timeout case.
           num_retries: 0,
           timeout: 5,
-          input_cost_per_token: 1e-6,
-          output_cost_per_token: 1e-6,
+          input_cost_per_token: price,
+          output_cost_per_token: price,
         },
         model_info: { id: name },
       })
@@ -296,6 +332,26 @@ describeDocker(
         })
         made.fallbacks.push(probe(c))
       }
+      const inOrder = async (c: string, names: string[]) => {
+        await client.post('/fallback', {
+          model: probe(c),
+          fallback_models: names,
+          fallback_type: 'general',
+        })
+        made.fallbacks.push(probe(c))
+      }
+      for (const [c, { primary, first: answer }] of Object.entries(TWO)) {
+        await register(probe(c), `${STUB}/${c}/${primary}/v1`)
+        await register(first(c), `${STUB}/${c}-first/${answer}/v1`, FIRST_PRICE)
+        await inOrder(c, [first(c), FALLBACK])
+      }
+      await register(GONE, `${STUB}/gone/ok/v1`)
+      for (const [c, answer] of Object.entries(GONE_PRIMARIES)) {
+        await register(probe(c), `${STUB}/${c}/${answer}/v1`)
+        await inOrder(c, [GONE, FALLBACK])
+      }
+      await client.post('/model/delete', { id: GONE })
+      made.models = made.models.filter((id) => id !== GONE)
       await client.post('/user/new', {
         user_id: USER,
         max_budget: 1,
@@ -307,7 +363,11 @@ describeDocker(
       const generated = await client.post<{ key: string }>('/key/generate', {
         user_id: USER,
         key_alias: KEY_ALIAS,
-        models: Object.keys(PRIMARIES).map(probe),
+        models: [
+          ...Object.keys(PRIMARIES),
+          ...Object.keys(TWO),
+          ...Object.keys(GONE_PRIMARIES),
+        ].map(probe),
         allowed_routes: ['/v1/chat/completions'],
         duration: '900s',
         max_budget: 0.5,
@@ -770,5 +830,147 @@ describeDocker(
       expectTheProvidersRefusal(await chat(probe('logc-400'), second), 400)
       expectTheFallbacksAnswer(await chat(probe('logd-503'), second, { 'no-log': true }))
     })
+
+    // ---- SEVERAL FALLBACKS, IN ORDER (2026-12-21): `ubc-qwen-27b,default-chat-onprem`. ----
+
+    const hitsOf = (c: string) => ({
+      primary: stub!.hits(`/${c}/${TWO[c]!.primary}/v1/chat/completions`),
+      first: stub!.hits(`/${c}-first/${TWO[c]!.first}/v1/chat/completions`),
+    })
+
+    /** The LAST fallback answered: `200`, its content, and — unless streamed, whose body is frames — its group. */
+    function expectTheLastAnswers(r: Answer, streamed: boolean): void {
+      expect(r.status, `${r.seen} ${r.text.slice(0, 200)}`).toBe(200)
+      expect(r.fellBack, r.seen).toBe('2')
+      expect(r.group).toBe(FALLBACK)
+      if (streamed) expect(r.text).toContain('"content":"ok"')
+      else expect(r.body?.choices?.[0]?.message?.content).toBe('ok')
+    }
+
+    it('the FIRST fallback answers when it can, and the last is never called', async () => {
+      const before = stub!.hits(FALLBACK_PATH)
+      const r = await chat(probe('t-401-ok'))
+      expect(r.status, r.seen).toBe(200)
+      expect(r.fellBack).toBe('1')
+      expect(r.group).toBe(first('t-401-ok'))
+      expect(hitsOf('t-401-ok')).toEqual({ primary: 1, first: 1 })
+      expect(stub!.hits(FALLBACK_PATH)).toBe(before)
+    })
+
+    // The capable model FAILED, so its caller's request was never judged malformed: whatever the first fallback says —
+    // a 400 for a prompt longer than IT can read among them — the last still gets its turn. Streamed too, where
+    // LiteLLM 1.102.0 shows the guard the FIRST FALLBACK's failure at the second step, not the primary's (measured).
+    it.each(
+      ['s401', 's503'].flatMap((p) =>
+        ['s400', 's401', 's413', 's503'].flatMap((f) =>
+          ['plain', 'stream'].map((how) => [p, f, how] as const),
+        ),
+      ),
+    )(
+      'the capable model fails (%s), the first fallback answers %s (%s): the LAST answers',
+      async (p, f, how) => {
+        const c = `t-${p}-${f}-${how}`
+        const before = stub!.hits(FALLBACK_PATH)
+        const streamed = how === 'stream'
+        expectTheLastAnswers(await chat(probe(c), {}, { stream: streamed }), streamed)
+        expect(hitsOf(c)).toEqual({ primary: 1, first: 1 })
+        expect(stub!.hits(FALLBACK_PATH)).toBe(before + 1)
+      },
+    )
+
+    it.each([
+      't-400-ok',
+      't-413-ok',
+      't-400-400',
+      't-400-503',
+      't-400-plain',
+      't-400-stream',
+    ])(
+      'a request the capable model REFUSED as malformed is answered by NEITHER fallback (%s)',
+      async (c) => {
+        const before = stub!.hits(FALLBACK_PATH)
+        const r = await chat(probe(c), {}, { stream: c.endsWith('stream') })
+        expectTheProvidersRefusal(r, Number(TWO[c]!.primary.slice(1)))
+        expect(hitsOf(c)).toEqual({ primary: 1, first: 0 })
+        expect(stub!.hits(FALLBACK_PATH), 'the last fallback was called').toBe(before)
+      },
+    )
+
+    it('the capable model’s 422 is answered 422, and neither fallback is asked', async () => {
+      const before = stub!.hits(FALLBACK_PATH)
+      expectTheProvidersRefusal(await chat(probe('t-422-ok')), 422)
+      expect(hitsOf('t-422-ok').first).toBe(0)
+      expect(stub!.hits(FALLBACK_PATH)).toBe(before)
+    })
+
+    it('a first fallback LiteLLM no longer serves is skipped: a failed request is still answered, a malformed one still refused', async () => {
+      // LiteLLM keeps a name in the list after its deployment is gone, and the guard's hook never runs for a call it
+      // could route nowhere — so the last fallback is the first the hook sees, and the verdict must already be there.
+      const before = stub!.hits(FALLBACK_PATH)
+      for (const how of [false, true]) {
+        expectTheProvidersRefusal(
+          await chat(probe(`g-400-${how}`), {}, { stream: how }),
+          400,
+        )
+        expect(stub!.hits(FALLBACK_PATH), 'the last fallback was called').toBe(before)
+      }
+      expectTheLastAnswers(await chat(probe('g-503-false')), false)
+      expectTheLastAnswers(await chat(probe('g-503-true'), {}, { stream: true }), true)
+    })
+
+    it('a first fallback’s 422 passes the request to the last (LiteLLM swallows it as no answer at all)', async () => {
+      const before = stub!.hits(FALLBACK_PATH)
+      expectTheLastAnswers(await chat(probe('t-503-422')), false)
+      expect(stub!.hits(FALLBACK_PATH)).toBe(before + 1)
+    })
+
+    it('KNOWN: a first fallback’s 422 to a STREAMED request ends there, answered 422 — LiteLLM offers no hook before the caller’s', async () => {
+      const before = stub!.hits(FALLBACK_PATH)
+      const r = await chat(probe('t-503-422s'), {}, { stream: true })
+      expectTheProvidersRefusal(r, 422)
+      expect(stub!.hits(FALLBACK_PATH)).toBe(before)
+    })
+
+    it('writes ONE operator line for EACH fallback allowed, the second naming both failures', async () => {
+      const trace = `two-${RUN}-${randomUUID().slice(0, 8)}`
+      const r = await chat(probe('t-line'), { 'x-litellm-trace-id': trace })
+      expectTheLastAnswers(r, false)
+      const { stdout, stderr } = await run(
+        'docker',
+        ['logs', '--since', '5m', '--tail', '5000', 'manifest-litellm'],
+        { maxBuffer: 64 * 1024 * 1024 },
+      )
+      const lines = `${stdout}${stderr}`
+        .split('\n')
+        .filter(
+          (l) => l.includes(trace) && l.includes('manifest_guard: allowed a fallback'),
+        )
+      expect(lines, lines.join('\n')).toHaveLength(2)
+      expect(lines[0]).toContain('its provider answered 401')
+      expect(lines[0]).not.toContain('fallback 2')
+      expect(lines[1]).toContain('its provider answered 401')
+      expect(lines[1]).toContain('the fallback before it answered 400')
+      expect(lines[1]).toContain('fallback 2')
+      expect(lines.join('\n')).not.toContain('the stub refused this request')
+    }, 120_000)
+
+    it.each(['plain', 'stream'])(
+      'a call the LAST fallback answers (%s) is charged once, at ITS price — nothing for the two that failed',
+      async (how) => {
+        const c = `t-spend-${how}`
+        const { status, spend } =
+          how === 'stream' ? await streamedSpend(c) : await plainSpend(c)
+        expect(status).toBe(200)
+        expect(spend).toBeCloseTo(6 * 1e-6, 12)
+      },
+      120_000,
+    )
+
+    it('a call the FIRST fallback answers is charged at the first’s price', async () => {
+      const c = 't-401-ok'
+      const { status, spend } = await plainSpend(c)
+      expect(status).toBe(200)
+      expect(spend).toBeCloseTo(6 * FIRST_PRICE, 12)
+    }, 120_000)
   },
 )

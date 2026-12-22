@@ -3007,3 +3007,19 @@ staged. On macOS a title overwrites the argument area and `ps` reads on into the
 (b1probe)` listed as `node (b1probe) TERM_SESSION_ID=… SSH_AUTH_SOCK=…`, the same `node` untitled listed none (which variables show depends
 on the original arguments' length). **Count processes with `pgrep -f … | wc -l`; never put `-l`, `ps -o command` or `ps -E` output in a
 file that is committed or sent**, and `grep -n 'TOKEN\|SECRET\|KEY='` any raw output before staging it.
+
+**AT A SECOND FALLBACK, LITELLM SHOWS A CALLBACK A DIFFERENT FAILURE FOR A STREAM THAN FOR A PLAIN REQUEST** (2026-12-21, LiteLLM
+1.102.0, a probe LiteLLM from the pinned image). A fallback list is one loop, `fallback_depth` 1, 2, … on one logging object — but in the
+pre-call deployment hook at depth 2, that object's `model_call_details["exception"]` is the FIRST PROVIDER's failure on a plain request and
+the FIRST FALLBACK's on a streamed one. A guard that judged each step by it passed every plain case and refused a streamed request its last
+model. **Judge once, at depth 1, and keep the verdict on the logging object**; `log_failure_fallback_event` is awaited between steps with the first
+provider's own exception, and covers a first fallback LiteLLM could route nowhere, whose hook never runs. A fallback's `422` is swallowed
+like any other (F8), and on a stream no deployment hook runs after it. **Test every fallback case streamed as well as plain.**
+
+**LITELLM 1.102.0 DOES NOT COOL DOWN A MODEL WITH ONE DEPLOYMENT ON A `401`, `404` OR `429`** (2026-12-21, four calls each over 5 s, every one
+reached the provider). Under 1.98.0 a second call was answered `RouterRateLimitError` without reaching it. A test that needs a deployment
+unavailable deletes it instead.
+
+**A DEPLOYMENT'S `extra_body` IS REPLACED WHOLE BY A REQUEST'S** (2026-12-21, LiteLLM 1.102.0). A provider parameter registered as
+`extra_body: {chat_template_kwargs: …}` is lost on any request with an `extra_body` of its own; registered at the top level of
+`litellm_params` it stays, survives a restart and is listed by `/model/info`. A request naming the same parameter wins over either.

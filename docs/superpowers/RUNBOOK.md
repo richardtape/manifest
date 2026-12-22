@@ -238,6 +238,23 @@ the provider's), and its answer's `model` names the fallback's provider string �
 default. **A FIRST registration made offline is still refused**: LiteLLM cannot price the provider's model, so there is no
 `default-chat-large` to fall back FROM — after one online boot the price is pinned, and offline the fallback answers.
 
+**Several fallbacks, in order** (*added 2026-12-21*): `MANIFEST_CAPABLE_MODEL_FALLBACK=ubc-qwen-27b,default-chat-onprem` answers from UBC's
+hosted model first — with its thinking off (`:no-thinking`, *UBC's AI Gateway's models*, below), or it is slower than the laptop's — and
+from the laptop's only when that fails too, so the network off still ends at the laptop's. Each name passes the check above on its own.
+**One that does not is LEFT OUT and the rest are set**, with its own `[boot] the capable model's fallback (MANIFEST_CAPABLE_MODEL_FALLBACK) was
+set without one of its names: …` line — the boot line still reads `set` or `unchanged`, so read the lines too; a gateway key gone from
+`.env` therefore never takes the laptop's fallback with it. The setting is `refused` only when none of its names may answer.
+- **The capable model's own provider decides for all of them.** A request IT refused as malformed (`400`, `413`, `422`) is answered by no
+  fallback; one it FAILED is offered to each in turn, whatever a fallback itself answers — a `400` for a prompt longer than that model can
+  read included. If every one fails, the caller gets the capable model's own failure. One exception, LiteLLM's: a fallback's `422` to a STREAMED
+  request ends there, answered `422`.
+- **Read which answered**: `x-litellm-attempted-fallbacks` is `1` for the first and `2` for the second, `x-litellm-model-group` names it, and
+  `docker logs --tail 5000 manifest-litellm` has one `manifest_guard: allowed a fallback` line for each step.
+- **The call is charged once, at the price of the model that answered**; the ones that failed charge nothing. `ubc-qwen-27b` is priced as the
+  laptop's is, $1 / $3 a million.
+- **It can be slow to reach the last**: a gateway that hangs rather than refusing costs up to 60 s for the capable model and 60 s more for a
+  gateway fallback, before the laptop's is asked.
+
 **Every control plane that boots WITHOUT the line removes `default-chat-large` from the shared LiteLLM — and its fallback with it** — the Docker tier's own
 control planes and `ai/capable.docker.test.ts` included (only a boot that fails before it serves changes nothing). So after `pnpm
 test:docker`, or a control plane started without the line, restart it WITH the line. **Unsetting the line and restarting removes
@@ -301,7 +318,7 @@ fallback does not answer** (Rich, 2026-10-03: *"accept it"*), so a mistyped sett
 
 *Added 2026-10-03 (the UBC AI Gateway plan's Task 3; Rich's Q1: *"New names from one setting"*).* **`MANIFEST_GATEWAY_MODELS`** puts the
 gateway's own models into the catalogue under names of their own:
-`MANIFEST_GATEWAY_MODELS=<name>=ubc-ai-gateway/<model>@<level>,…` — for example
+`MANIFEST_GATEWAY_MODELS=<name>=ubc-ai-gateway/<model>@<level>[:<option>],…` — for example
 `ubc-onprem=ubc-ai-gateway/<an on-premise model>@confidential, ubc-mini=ubc-ai-gateway/<another>@internal` (the names and
 classifications on this laptop are Rich's, in `.env`). Every boot registers each entry
 at its own classification, at the gateway's address with the key by reference, under an id beginning `manifest-gateway-`, and REMOVES every
@@ -325,10 +342,16 @@ order (`.env`, `make up`, restart), the fail-closed boot (every `manifest-gatewa
   person is charged UBC's figure). **A `confidential` entry LiteLLM cannot price is pinned at `default-chat-onprem`'s synthetic price**
   ($1 / $3 a million, read from its config entry), because on-premise hardware has no per-token price and `$0` binds no budget. **Any other
   entry LiteLLM cannot price is refused** — the fix is at the gateway, which exposes the model under its vendor name.
+- **An option follows the level, after a `:`** (*added 2026-12-21*). There is one, **`:no-thinking`**:
+  `ubc-qwen-27b=ubc-ai-gateway/qwen3.8-27b@very-high:no-thinking` has the model answer without reasoning first, by registering
+  `chat_template_kwargs: {"enable_thinking": false}` on the deployment, which LiteLLM sends on every call. The same whole structured plan took
+  71 to 94 s with thinking and 1.6 to 15.4 s without (2026-12-21). It is the entry's for EVERY caller, not only as a fallback; a request
+  that sends `chat_template_kwargs` of its own replaces it. Any other option refuses the boot (`CONFIG_INVALID`, naming those it knows), and
+  adding or removing one registers the entry again at the next boot.
 - **An entry has NO fallback**: with the network off — or the gateway down, or its budget for Manifest spent — a call to one fails. An app or
-  agent that needs to work offline names `default-chat` or `default-chat-onprem`. **Naming an entry as `MANIFEST_CAPABLE_MODEL_FALLBACK`
+  agent that needs to work offline names `default-chat` or `default-chat-onprem`. **Naming an entry ALONE as `MANIFEST_CAPABLE_MODEL_FALLBACK`
   loses the capable model's offline fallback** for the same reason: `default-chat-onprem` answers with the network off, a gateway model does
-  not.
+  not. Name it first and `default-chat-onprem` after it (*The capable model*, *Several fallbacks*).
 
 **A LOWERED LEVEL REACHES RUNNING APPS AT THE NEXT BOOT** (*added 2026-10-04, the U1 plan's Task 6; §7's E3, S11*). Lowering a
 model's level — a `MANIFEST_GATEWAY_MODELS` entry's `@high` become `@medium` because its provider's zero retention lapsed, or
