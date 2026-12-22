@@ -4,6 +4,8 @@
 # predicted, and RESTORES: a trap restarts 7100 from .env, as found, on ANY exit, Ctrl-C included.
 #
 #   bash scripts/gateway-controls.sh start [local|fake|real]   # restart 7100 from .env on that driver — nothing changed
+#   bash scripts/gateway-controls.sh start local MANIFEST_X=y … # the same, those settings over .env's for THIS start alone
+#                                                               # (a benchmark's model or limit); a plain start puts .env's back
 #   bash scripts/gateway-controls.sh a|b|b2|d|e [local|fake|real]
 #   bash scripts/gateway-controls.sh all [local|fake|real]       # a, b, b2, d and e in turn
 #
@@ -219,7 +221,14 @@ control_e() {
 
 case "$WHAT" in
   start)
-    start_cp start || exit 1
+    [ "$#" -ge 2 ] && shift 2 || shift "$#"
+    for setting in "$@"; do
+      case "$setting" in
+        MANIFEST_[A-Z]*=*) say "  over .env, for this start alone: $setting" ;;
+        *) echo "start takes MANIFEST_NAME=value after the driver, never '${setting%%=*}'" >&2; exit 2 ;;
+      esac
+    done
+    start_cp start "$@" || exit 1
     exit 0
     ;;
 esac
