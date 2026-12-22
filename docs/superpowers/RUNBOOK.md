@@ -249,7 +249,7 @@ the variable ABSENT from the container; the compose line now sets it EMPTY when 
 #### Through UBC's AI Gateway
 
 *Added 2026-10-03 (the UBC AI Gateway plan's Task 2; §7, §21 and §26 as its Spec action 1 amended them).* **`MANIFEST_CAPABLE_MODEL=ubc-ai-gateway/<model>`**
-names a model UBC's AI Gateway serves (`https://ai-gateway.apps.ltic.ubc.ca`, a LiteLLM proxy LTIC runs — `gpt-6-luna` the first measured; `gpt-6.1-sol` this laptop's since 2026-10-14, `6fa660a`).
+names a model UBC's AI Gateway serves (`https://ai-gateway.apps.ltic.ubc.ca`, a LiteLLM proxy LTIC runs — `gpt-6-luna` the first measured; `gpt-6.1-sol` this laptop's from 2026-10-14, `6fa660a`; `gpt-6-luna` again since 2026-12-21).
 Manifest's own LiteLLM stays in front of it — per-person keys, budgets, the fallback guard — and registers `default-chat-large` as
 `openai/<model>` at the gateway's address (`MANIFEST_UBC_AI_GATEWAY_URL`, `https://ai-gateway.apps.ltic.ubc.ca/v1` when absent or empty;
 plain `http` is refused off loopback), **naming the key BY REFERENCE** — `api_key: os.environ/UBC_AI_GATEWAY_API_KEY` — which LiteLLM

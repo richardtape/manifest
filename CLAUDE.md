@@ -54,9 +54,8 @@ vulnerability database in the console, and FE-45 (Rich, 2026-10-03, 15:28; A2 aw
   2026-12-21T06:26:26Z, AFTER `mongodb` moved to 7.10.1: the third advisory in ten weeks that would have refused every
   `node-ts-mongo@1` build. **Build the starter after every refresh**); past seven days `make doctor` warns and
   §13's `scans` item refuses every production launch;
-- **the capable model, `gpt-6.1-sol`, answers 401 at UBC's gateway** (2026-12-21: the gateway's own provider credential expired, not our
-  key) — everything falls back to the slow on-premise model and an app's build stalls. `gpt-6-luna` answers. Changing
-  `MANIFEST_CAPABLE_MODEL` is Rich's next step, after the hardening; `make doctor` says whether it answers;
+- **the capable model is `gpt-6-luna` since 2026-12-21** (Rich; `.env`'s `MANIFEST_CAPABLE_MODEL`): `gpt-6.1-sol` answers 401 at UBC's
+  gateway, whose own provider credential for it has expired — the gateway's operators' to renew. `make doctor` says whether the named model answers;
 - **the UBC AI Gateway's virtual key** (`UBC_AI_GATEWAY_API_KEY`; Rich created it 2026-10-03 — **a 30 USD budget** (not the 20 first
   recorded; Rich, 20:56), **expiring 2027-01-01 15:23**, no rpm/tpm limits, all models). Rotate it before then: an expired key answers 401,
   which the fallback answers with the on-prem model — since the gateway plan's sitting 3 with one `manifest_guard: allowed a fallback` line in

@@ -2289,6 +2289,7 @@ Same rule: each answer is Rich's own, given in this session to the context, opti
        express 4.22.3, passport-ubcshib 0.1.7 final (the blueprint's own note asked for it), ubc-genai-toolkit-llm 0.7.4,
        node:24-alpine at v24.24.0; `make refresh-vulndb` (built 2026-12-21T06:26:26Z); BuildKit pinned and seeded; a missing
        image named; two `make doctor` checks (the daemon's images; the capable model answers).
-    2. NOT done, and his next: `MANIFEST_CAPABLE_MODEL`, still `ubc-ai-gateway/gpt-6.1-sol`, which answers 401 at the gateway.
-       `gpt-6-luna` answers, and built an app from a description in 2 min 39 s that day.
+    2. Then the model: "switch the model to gpt-6-luna once it's committed" — `MANIFEST_CAPABLE_MODEL=ubc-ai-gateway/gpt-6-luna`
+       in `.env`, after `2690e46d`. `gpt-6.1-sol` answers 401 at the gateway. Proved the same day: an app described, planned, built
+       and healthy in 2 min 19 s, six calls on `gpt-6-luna` and no fallback.
     Left as it is, and named: the apps' Mongo SERVER stays 7.0.28 (7.0.48 exists) — it holds app data, so it moves on its own.
