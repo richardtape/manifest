@@ -83,6 +83,8 @@ manifest-app
   1. A real 20-page two-column PDF through `ubc-docs-medium`, two pages at a time: seconds a page, failures, and whether reading order holds.
   2. Ten questions over those pages, with and without Qwen3's query instruction (`Instruct: Given a question, retrieve passages that answer it\nQuery: …`): how often the right page is in the first five.
   3. The price Manifest would charge a person for preparing 240 pages at the on-premise stand-in's rate (about 3,400 tokens a page image).
+  6. **`ubc-qwen-27b` thinks before it answers: 70 to 90 s to a first word** on a plan-sized prompt (measured 2026-12-21), and under a second with `chat_template_kwargs: { enable_thinking: false }`. A student's question cannot wait that long. Settle how the
+     starter's calls run with thinking off, and that the toolkit and LiteLLM pass it through; compare ten answers both ways.
   5. **Whether UBC's gateway may fall back from `ubc-embedding-small`, `ubc-docs-medium` or `ubc-qwen-27b` to another model.** On 2026-10-03 it fell back from
      `qwen3.6-35b-a3b` to off-premise `gpt-6-luna`. `very-high` is only for a model with no fallback off UBC's hardware, and an embedding from another model would spoil the
      index without an error. Ask its operators; calls on 2026-12-21 showed none *attempted*, which does not say none is configured. **If one is, stop and take it to Rich.**
