@@ -54,9 +54,9 @@ vulnerability database in the console, and FE-45 (Rich, 2026-10-03, 15:28; A2 aw
   2026-12-21T06:26:26Z, AFTER `mongodb` moved to 7.10.1: the third advisory in ten weeks that would have refused every
   `node-ts-mongo@1` build. **Build the starter after every refresh**); past seven days `make doctor` warns and
   §13's `scans` item refuses every production launch;
-- **the capable model is `gpt-6-luna` since 2026-12-21** (Rich; `.env`'s `MANIFEST_CAPABLE_MODEL`): `gpt-6.1-sol` answers 401 at UBC's
-  gateway, whose own provider credential for it has expired — the gateway's operators' to renew. `make doctor` says whether the named model answers. **Intake's questions and names are
-  asked on it too** since the same evening (`MANIFEST_INTAKE_MODEL=default-chat-large`; Rich), no longer `qwen3.5:4b`;
+- **the capable model is `gpt-6.2-sol`, then `gpt-6.1-terra` (`ubc-terra`), since the evening of 2026-12-21** (Rich: *"Sol then Terra"*); intake runs on it too. **Both at `high`, never
+  `very-high`** (Rich: *"sol and terra can be used for high (not very high) data"*). No laptop model behind them: it and UBC's hosted Qwen could not build an app. `gpt-6.1-sol` answers 401 at
+  UBC's gateway. A Sol app cost 23 cents, Luna's under 2. `make doctor` says whether the named model answers;
 - **the UBC AI Gateway's virtual key** (`UBC_AI_GATEWAY_API_KEY`; Rich created it 2026-10-03 — **a 30 USD budget** (not the 20 first
   recorded; Rich, 20:56), **expiring 2027-01-01 15:23**, no rpm/tpm limits, all models). Rotate it before then: an expired key answers 401,
   which the fallback answers with the on-prem model — since the gateway plan's sitting 3 with one `manifest_guard: allowed a fallback` line in

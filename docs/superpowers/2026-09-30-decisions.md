@@ -2304,3 +2304,10 @@ Same rule: each answer is Rich's own, given in this session to the context, opti
        a refused answer's second attempt told why, the reason kept (`abcefaa`).
     3. "yes, go ahead with all three": intake on the capable model, `MANIFEST_INTAKE_MODEL=default-chat-large` in `.env`. A booking app that
        evening: two questions, both sensible, no refusal; described to built in 160 s, 11 Luna calls, 1.7 cents.
+    4. Later the same evening: "I think sol-level models will be the norm, with perhaps a fallback to terra"; "yes to all three, set up Sol then Terra"; "sol and terra can be used for high (not very
+       high) data". So: the capable model `gpt-6.2-sol`, its one fallback `gpt-6.1-terra`, both at `high`; the benchmark's baseline on Sol; and when both fail we pause, in his approved words: "Our
+       models can't be reached just now, so we've paused. Nothing is lost, and we'll carry on when they're back." One booking app each that evening: Sol 172 s, $0.23; Terra taking over 231 s, $0.14;
+       the laptop's and UBC's hosted Qwen 27B built none. Ordered fallbacks are built (`7b5400f8`, `8a35b36d`); the whole Docker tier is owed for them. **The spec still says one fallback; drafts, his to
+       approve:** §7, "A second platform setting (§26) names one or more catalogue entries, tried in order — `default-chat-onprem` alone by default"; "A call a fallback answers is charged once, at that
+       fallback's price, to the same key. The capable model's provider alone decides whether a request was malformed; a fallback's own refusal passes it to the next. Each fallback's
+       `max_classification` must be at least the capable model's; one that is not is left out and the rest kept"; §26, "and its fallbacks, in order".
