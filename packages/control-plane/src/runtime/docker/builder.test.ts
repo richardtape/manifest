@@ -1,15 +1,60 @@
+import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
+import { GRYPE, SYFT } from '../../build/index.js'
 import { REDACTED } from '../../observability/index.js'
 import type { LogLine } from '../driver.js'
 import {
+  BUILDKIT_IMAGE,
   DEFAULT_BUILD_LIMITS,
   DEFAULT_REGISTRY_INTERNAL_HOST,
   REDACTED_TOKEN,
   builderCommand,
   buildkitdToml,
   runStreamed,
+  withEphemeralBuilder,
   type StreamedCommand,
 } from './builder.js'
+import { assertCreated, type EngineClient } from './engine.js'
+
+describe('a missing image', () => {
+  it('fails the build by the image’s NAME, before anything is started', async () => {
+    // What the engine client answers when the daemon has no such image: 404, as `undefined`.
+    const posted: string[] = []
+    const engine = {
+      get: async () => undefined,
+      del: async () => undefined,
+      post: async (path: string) => {
+        posted.push(path)
+        return undefined
+      },
+    } as unknown as EngineClient
+    await expect(
+      withEphemeralBuilder(engine, 'b1', DEFAULT_BUILD_LIMITS, async () => 'built'),
+    ).rejects.toMatchObject({
+      code: 'BUILDER_IMAGE_MISSING',
+      message: `the daemon has no image ${BUILDKIT_IMAGE}`,
+    })
+    expect(posted.filter((path) => path.endsWith('/start'))).toEqual([])
+  })
+
+  it('passes a create that answered', () => {
+    expect(() => assertCreated({ Id: 'x' }, 'i', 'C', 'h')).not.toThrow()
+  })
+
+  it('cannot happen after `make seed`: every build image is in images.txt AND images.lock', async () => {
+    const infra = (file: string) =>
+      readFile(new URL(`../../../../../infra/${file}`, import.meta.url), 'utf8')
+    const listed = (await infra('images.txt')).split('\n')
+    const locked = (await infra('images.lock')).split('\n')
+    for (const image of [BUILDKIT_IMAGE, SYFT, GRYPE]) {
+      expect(listed, image).toContain(image)
+      expect(
+        locked.filter((line) => line.startsWith(`${image}\tsha256:`)),
+        image,
+      ).toHaveLength(1)
+    }
+  })
+})
 
 describe('buildkitd configuration', () => {
   const toml = buildkitdToml(DEFAULT_BUILD_LIMITS, 'manifest-registry:5000')

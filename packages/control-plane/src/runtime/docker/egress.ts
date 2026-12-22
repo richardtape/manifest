@@ -1,4 +1,4 @@
-import type { EngineClient } from './engine.js'
+import { assertCreated, type EngineClient } from './engine.js'
 import { appNetwork, egressContainer, type EnvironmentKind } from './names.js'
 
 /**
@@ -134,7 +134,7 @@ export async function ensureEgressProxy(
     await engine.del(`/containers/${name}?force=true&v=true`)
   }
 
-  await engine.post(`/containers/create?name=${name}`, {
+  const created = await engine.post(`/containers/create?name=${name}`, {
     // manifest-egress:local, NOT vimagick/tinyproxy. P1 replaced that image
     // because it is amd64-only and ran under emulation on arm64; the local build
     // is native and, unlike vimagick, is present offline. Its tinyproxy.conf must
@@ -161,6 +161,12 @@ export async function ensureEgressProxy(
     },
     Labels: { 'manifest.slug': input.slug, 'manifest.environment': input.kind },
   })
+  assertCreated(
+    created,
+    'manifest-egress:local',
+    'EGRESS_IMAGE_MISSING',
+    '`make seed` builds it, with the network on (infra/compose.yaml).',
+  )
   // DUAL-HOMED, and this is the one container that is. The app network is internal;
   // the proxy is the only thing on it with a way out (S1's registry pattern).
   await engine.post('/networks/manifest-platform/connect', { Container: name })

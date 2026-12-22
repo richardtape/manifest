@@ -49,6 +49,23 @@ export function resolveSocketPath(env: NodeJS.ProcessEnv = process.env): string 
   return existsSync(desktop) ? desktop : '/var/run/docker.sock'
 }
 
+/**
+ * A CREATE THAT MUST HAVE CREATED SOMETHING. The client maps 404 to `undefined`, and
+ * `/containers/create` answers 404 when the daemon does not hold the image — so a caller
+ * that ignores the answer goes on to start a container that was never made. Measured
+ * 2026-12-21: the BuildKit image was gone from the daemon, and every build failed
+ * `BUILDER_NOT_READY … a malformed buildkitd.toml`, naming the wrong cause.
+ */
+export function assertCreated(
+  created: unknown,
+  image: string,
+  code: string,
+  hint: string,
+): void {
+  if (created === undefined)
+    throw new EngineError(code, `the daemon has no image ${image}`, hint, 404)
+}
+
 export interface EngineClient {
   get<T>(path: string): Promise<T | undefined>
   post<T>(

@@ -335,7 +335,7 @@ say "5. The key: 0 times in every log and in LiteLLM's database, and every gatew
 CP_LOG="$(cp_log)"
 for SOURCE in "docker logs manifest-litellm" "the control plane's log" "this run's own output" "LiteLLM's database"; do
   case "$SOURCE" in
-    "docker logs manifest-litellm") COUNTS="$(docker logs manifest-litellm 2>&1 | key_count)" ;;
+    "docker logs manifest-litellm") COUNTS="$(docker logs --tail 50000 manifest-litellm 2>&1 | key_count)" ;;
     "the control plane's log")
       if [ -n "$CP_LOG" ]; then COUNTS="$(key_count < "$CP_LOG")"; else COUNTS="no-log no-log"; fi ;;
     "this run's own output") COUNTS="$(key_count < "$WORK/run.out")" ;;

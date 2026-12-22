@@ -9,7 +9,7 @@
 //    reverse map friendly -> OID, so the OID entry overwrites the MACE one
 //
 // 0.1.7 fixes all three upstream (its lib/attributes.js walks every OID, MACE and
-// friendly source name; the blueprint pins 0.1.7-rc.1 since 2026-10-03). The bridge
+// friendly source name; the blueprint pins 0.1.7 since 2026-12-21). The bridge
 // stays: it reads the OID first, so it gives the same answer on either version, and
 // it is what an app's own code calls.
 //

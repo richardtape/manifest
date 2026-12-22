@@ -21,15 +21,17 @@ runtime:
   # plan's Task 7. `node:22-alpine` stays mirrored beside it (images.txt), so an
   # app's rollback to a release built on 22 still finds its image's base.
   #
-  # Measured 2026-10-03 off the registry's own storage rather than copied:
+  # Measured 2026-12-21 off the registry's own storage rather than copied:
   #   docker exec manifest-registry cat \
   #     /var/lib/registry/docker/registry/v2/repositories/base/node/_manifests/tags/24-alpine/current/link
-  #   -> sha256:38a36422dc7de80f3ced964270f23b3b17f73af816728d21a5fbbf84bf8be46f
-  # (Docker Hub's index, which images.lock records, is sha256:ebfe2f90… — absent from
-  # the registry.) Node v24.21.0, npm 11.19.0, Alpine 3.24.2.
+  #   -> sha256:d113b57989a96e3d0815c7ac54fd3f86d3e65abfb60bba336fd39f9a7db1a31c
+  # (Docker Hub's index, which images.lock records, is sha256:deb5d667… — absent from
+  # the registry.) Node v24.24.0, npm 11.21.3, Alpine 3.25.1; before it, since
+  # 2026-10-03, v24.21.0 at sha256:38a36422…, which carried fifteen fixed High or Critical Node
+  # advisories by then — recorded on every release, and never blocking (a base is the platform's).
   #
   # Re-measure after any `make seed`.
-  base_image: manifest-registry:5000/base/node@sha256:38a36422dc7de80f3ced964270f23b3b17f73af816728d21a5fbbf84bf8be46f
+  base_image: manifest-registry:5000/base/node@sha256:d113b57989a96e3d0815c7ac54fd3f86d3e65abfb60bba336fd39f9a7db1a31c
   default_port: 3000
   health_path: /healthz
   # The Dockerfile creates a user AND a group with this number, and it is
@@ -89,34 +91,35 @@ starters:
 # completed a real CWL login against the Manifest IdP on 2026-09-08 and passes
 # §12's scan gate.
 #
-# passport-ubcshib 0.1.7-rc.1 since 2026-10-03 (the faculty-ready plan's Task 17;
-# Rich's library, published under the dist-tag `next`): @node-saml/passport-saml
+# passport-ubcshib 0.1.7 since 2026-12-21 (0.1.7-rc.1 from 2026-10-03, the faculty-ready plan's
+# Task 17; Rich's library): @node-saml/passport-saml
 # 5.1.1 in place of the npm-deprecated passport-saml 3.2.4 and its critical
 # GHSA-4mxg-3p6v-xgq3. npm audit of the lockfile, 5 findings (2 critical) -> 2
 # moderate (qs, through express). The @xmldom/xmldom 0.8.15 override 0.1.6 needed
-# is GONE: @node-saml/node-saml asks ^0.8.10 and resolves 0.8.15 itself. WHEN 0.1.7
-# FINAL IS PUBLISHED the pin moves rc.1 -> 0.1.7: this line, both package.json files,
-# both lockfiles (regenerated through the mirror), and the mirror warmed. The plan's draft named express 4.21.2 and express-session 1.18.1; it was
-# written on 2026-09-07, before the fixture existed, and its own step-1 test
-# left express as a regex for this reason.
+# is GONE: @node-saml/node-saml asks ^0.8.10 and resolves 0.8.15 itself. The final
+# ends the local session itself on an IdP-begun sign-out, so the IdP is always told Success.
+# The plan's draft named express 4.21.2 and express-session 1.18.1; it was written on
+# 2026-09-07, before the fixture existed, and its own step-1 test left express as a regex
+# for this reason.
 pinned_dependencies:
-  express: 4.22.2
+  express: 4.22.3
   express-session: 1.19.0
   passport: 0.7.0
-  passport-ubcshib: 0.1.7-rc.1
-  mongodb: 6.12.0
+  passport-ubcshib: 0.1.7
+  # 7.x since 2026-12-21: GHSA-qmhq-mh7j-xr7c (Critical, below 7.8.0) has no 6.x fix.
+  mongodb: 7.10.1
   # P4b Task 10. The SAME version the control plane's devDependency pins, which
   # §16's AI-path tier and ai-component.test.ts run — a test holds the two equal.
   # Its closure carries @anthropic-ai/sdk, ollama and openai, two provider SDKs
   # this platform never uses, into every app's image and the mirror's warm set.
   # Accepted (measured 2026-09-07): C6 says Manifest adapts to the toolkit rather
   # than reshaping it.
-  ubc-genai-toolkit-llm: 0.7.3
+  ubc-genai-toolkit-llm: 0.7.4
   # P4c Task 10: sessions in the app's own Mongo, so a redeploy signs nobody out
   # (skeleton/auth/session.js). 6.0.0 is the current release (published
   # 2025-11-30, re-checked 2026-09-16) and the evidence for it is fit, not
   # recency: its peers are what this list already pins (express-session ^1.17.1
-  # against 1.19.0, mongodb >=5.0.0 against 6.12.0), its engine floor is Node
+  # against 1.19.0, mongodb >=5.0.0 against 7.10.1), its engine floor is Node
   # >=20.8 against the image's 22, and it adds seven packages to every app's
   # closure — kruptein 3.0.8, asn1.js, bn.js, minimalistic-assert, and its own
   # debug and ms. `npm audit` of the lockfile measured the same five findings

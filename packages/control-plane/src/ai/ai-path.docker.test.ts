@@ -74,7 +74,7 @@ describeDocker('AI-path regression (§16, S3 Evidence 8 and 9)', () => {
     const installed = JSON.parse(
       await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
     ) as { devDependencies: Record<string, string> }
-    expect(installed.devDependencies['ubc-genai-toolkit-llm']).toBe('0.7.3')
+    expect(installed.devDependencies['ubc-genai-toolkit-llm']).toBe('0.7.4')
   })
 
   it('embeds at 768 dimensions with encoding_format float, and without it too', async () => {

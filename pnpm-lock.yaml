@@ -151,8 +151,8 @@ importers:
         specifier: ^0.31.10
         version: 0.31.10
       ubc-genai-toolkit-llm:
-        specifier: 0.7.3
-        version: 0.7.3(undici@7.24.4)(ws@8.21.3)
+        specifier: 0.7.4
+        version: 0.7.4(undici@7.24.4)(ws@8.21.3)
       ws:
         specifier: 8.21.3
         version: 8.21.3
@@ -3149,8 +3149,8 @@ packages:
   ubc-genai-toolkit-core@0.1.0:
     resolution: {integrity: sha512-Q4Q0lMRi6vlqEHeYCe5M2O4gzM8CeBLgD/g7wyQi1/Jg8NScpruuU2sFEVaQ6KxzA3OPoMLQXgWBrTeBUnWvLA==}
 
-  ubc-genai-toolkit-llm@0.7.3:
-    resolution: {integrity: sha512-ngVmEF0VAAx3myWD2pexw05FrKE9p1nNvmoxjA1pu0I52JtzK9dRa4OvTffqfYU8Nc5runMJ+G/TKrZPapyMUQ==}
+  ubc-genai-toolkit-llm@0.7.4:
+    resolution: {integrity: sha512-eQoIoRKbtGSDII4NOU/0lQzpKYBz03ahAktWtkCsZ2tvAmvfn0GZHSzD5tLE+q49ZeenAber8IRYwCaFXikkqA==}
 
   undici-types@7.18.2:
     resolution: {integrity: sha512-AsuCzffGHJybSaRrmr5eHr81mwJU3kjw6M+uprWvCXiNeN9SOGwQ3Jn8jb8m3Z6izVgknn1R0FTCEAP2QrLY/w==}
@@ -6617,7 +6617,7 @@ snapshots:
 
   ubc-genai-toolkit-core@0.1.0: {}
 
-  ubc-genai-toolkit-llm@0.7.3(undici@7.24.4)(ws@8.21.3):
+  ubc-genai-toolkit-llm@0.7.4(undici@7.24.4)(ws@8.21.3):
     dependencies:
       '@anthropic-ai/sdk': 0.95.2(zod@4.6.7)
       ollama: 0.5.18

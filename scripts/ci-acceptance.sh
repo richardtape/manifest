@@ -375,7 +375,9 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # wave), no new file: `launch/load.test.ts` +1 (the targets in a Latin square, `108f4e30`) and `launch/load-run.test.ts` +1 (a
 # staging deploy under way is never undone, `cf6f533c`). Measured 4240/253 in `make ci-acceptance` on driver 1 (13:14, utility,
 # load median 3.19) and again on driver 2.
-EXPECT_TESTS=4240
+# EXPECT_TESTS 4240 -> 4243 (2026-12-21, out of plan, with Rich), no new file: `runtime/docker/builder.test.ts` (3: a missing
+# builder image named before anything starts, a create that answered, every build image in images.txt and images.lock).
+EXPECT_TESTS=4243
 EXPECT_FILES=253
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.
@@ -384,7 +386,9 @@ EXPECT_FILES=253
 # failed, 0 warnings.
 # EXPECT_DOCTOR 23 -> 24 (2026-11-24, out of plan, with Rich): the edge's three relays are listening — Docker Desktop
 # 4.97+ cannot publish 80/443 on a loopback alias, so launchd carries them (infra/lib/common.sh). Measured: 24 checks.
-EXPECT_DOCTOR=24
+# EXPECT_DOCTOR 24 -> 26 (2026-12-21, out of plan, with Rich): the images the control plane runs are in the DAEMON (a
+# prune had taken the builder's, and every build failed), and the capable model answers at the gateway (a check_warn).
+EXPECT_DOCTOR=26
 # EXPECT_VERIFY 64 -> 66 (2026-10-03, the faculty-ready plan's sitting 5, Task 9): the IdP's session store is
 # ssp_store's own and cannot read the SP metadata; ssp_ro cannot read the session store.
 # EXPECT_VERIFY 66 -> 67 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): LiteLLM holds the gateway key

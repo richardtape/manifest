@@ -232,7 +232,7 @@ describe('node-ts-mongo@1 (P4a Task 12)', () => {
   it('pins every app-side library exactly (C6, D30)', async () => {
     const d = (await load()).resolve('node-ts-mongo@1')!
     expect(d.pinned_dependencies).toMatchObject({
-      'passport-ubcshib': '0.1.7-rc.1',
+      'passport-ubcshib': '0.1.7',
       passport: '0.7.0',
       express: expect.stringMatching(/^\d+\.\d+\.\d+$/) as unknown as string,
       mongodb: expect.stringMatching(/^\d+\.\d+\.\d+$/) as unknown as string,
@@ -293,6 +293,10 @@ describe('node-ts-mongo@1 (P4a Task 12)', () => {
     // 3.x release is fixed), and every node-ts-mongo build was refused again. zod is in the
     // skeleton alone, as ubc-genai-toolkit-llm's dependency: 0.7.0 asks `^3.25.0`, 0.7.3
     // asks `^4.6.7`, so the fix is the toolkit's pin (below), not an override.
+    //
+    // 2026-12-21: read from that day's database BEFORE refreshing the platform's own —
+    // mongodb 6.12.0 carried GHSA-qmhq-mh7j-xr7c (Critical, no 6.x release fixed) and
+    // GHSA-77w5-j825-v4qm (High), so the refresh would have refused every build a third time.
     const skeletonLock = join(
       await dirOf('node-ts-mongo@1')(),
       'skeleton/package-lock.json',
@@ -309,6 +313,14 @@ describe('node-ts-mongo@1 (P4a Task 12)', () => {
         name: 'zod',
         fixedIn: [4, 6, 6],
         advisory: 'GHSA-mrhx-c7xc-m3w5',
+        only: skeletonLock,
+      },
+      // The driver, and in the skeleton alone. GHSA-77w5-j825-v4qm (a timed-out call can read
+      // another person's reply; fixed in 6.22.0) is below this floor too.
+      {
+        name: 'mongodb',
+        fixedIn: [7, 8, 0],
+        advisory: 'GHSA-qmhq-mh7j-xr7c',
         only: skeletonLock,
       },
     ]
@@ -403,7 +415,7 @@ describe("node-ts-mongo@1's AI half (P4b Task 10)", () => {
     expect(d.provides.ai).toBe(true)
     // C6/D30: exact, never a range — a caret would let the contract drift under the
     // test that exists to catch drift. `descriptorSchema` refuses ranges already.
-    expect(d.pinned_dependencies).toMatchObject({ 'ubc-genai-toolkit-llm': '0.7.3' })
+    expect(d.pinned_dependencies).toMatchObject({ 'ubc-genai-toolkit-llm': '0.7.4' })
 
     // THE OTHER SIDE of a comparison Task 3 could only make one-sidedly, because the
     // blueprint had no AI half then. §16's AI-path tier and `ai-component.test.ts`

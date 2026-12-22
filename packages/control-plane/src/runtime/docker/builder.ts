@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { LogLine } from '../driver.js'
 import type { ConcurrencyLimits } from './concurrency.js'
 import type { EngineClient } from './engine.js'
-import { EngineError } from './engine.js'
+import { assertCreated, EngineError } from './engine.js'
 import { containerExec } from './exec.js'
 import { containerLogs } from './logs.js'
 
@@ -86,6 +86,13 @@ export function builderCommand(): string {
     'exec rootlesskit buildkitd --oci-worker-no-process-sandbox'
   )
 }
+
+/**
+ * §12's builder. Run by the DAEMON from its own store, as the scanners are, and pinned in
+ * infra/images.txt so `make seed` pulls it and `make doctor` asks for it — until 2026-12-21
+ * it was named here alone, and a machine without it failed every build.
+ */
+export const BUILDKIT_IMAGE = 'moby/buildkit:v0.32.2-rootless'
 
 const builderName = (buildId: string) => `mf-builder-${buildId}`
 
@@ -184,8 +191,8 @@ export async function withEphemeralBuilder<T>(
   const name = builderName(buildId)
   const toml = buildkitdToml(limits, registryHost)
   await engine.del(`/containers/${name}?force=true&v=true`)
-  await engine.post(`/containers/create?name=${name}`, {
-    Image: 'moby/buildkit:v0.32.2-rootless',
+  const created = await engine.post(`/containers/create?name=${name}`, {
+    Image: BUILDKIT_IMAGE,
     // The config is written from inside the container: the control plane is a host
     // process and the daemon runs in a VM, so a host bind mount is not guaranteed
     // to be visible. Same reasoning as the per-app egress proxy.
@@ -211,6 +218,13 @@ export async function withEphemeralBuilder<T>(
     },
     Labels: { 'manifest.build': buildId },
   })
+  assertCreated(
+    created,
+    BUILDKIT_IMAGE,
+    'BUILDER_IMAGE_MISSING',
+    '`make seed` pulls it, with the network on; it is pinned in infra/images.txt. ' +
+      'A `docker image prune -a` removes it, because no container holds it between builds.',
+  )
   await engine.post(`/containers/${name}/start`)
   try {
     await awaitBuilderReady(engine, name)

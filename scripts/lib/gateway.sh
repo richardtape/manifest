@@ -78,3 +78,33 @@ gateway_key_expiry() {
     echo "the UBC AI Gateway key expires on $when, in $days days (warned from 14 days ahead)"
   )
 }
+
+# THE CAPABLE MODEL ANSWERS, ITSELF (2026-12-21). Neither check above can see the gateway's OWN side: that day the
+# key matched and had ten days left, and gpt-6.1-sol answered 401 because the gateway's credential for its provider had
+# expired — so the on-premise fallback answered every call, and an app's build stalled on it. So one call is made, of a
+# few tokens, straight to the gateway: LiteLLM would answer it from the fallback. OFFLINE IS NOT A WARNING (C1): with
+# no answer at all it says it could not look. Prints the status and the provider's error CODE — never its message.
+capable_model_answers() {
+  ( unset UBC_AI_GATEWAY_API_KEY MANIFEST_CAPABLE_MODEL MANIFEST_UBC_AI_GATEWAY_URL
+    env_file="${MANIFEST_ENV_FILE:-.env}"
+    [ -f "$env_file" ] && { set -a; . "$env_file"; set +a; }
+    case "${MANIFEST_CAPABLE_MODEL:-}" in
+      ubc-ai-gateway/*) model="${MANIFEST_CAPABLE_MODEL#ubc-ai-gateway/}" ;;
+      *) echo "not at the gateway (MANIFEST_CAPABLE_MODEL is '${MANIFEST_CAPABLE_MODEL:-unset}')"; exit 0 ;;
+    esac
+    [ -n "${UBC_AI_GATEWAY_API_KEY:-}" ] || { echo "no UBC AI Gateway key in $env_file"; exit 0; }
+    gw="${MANIFEST_UBC_AI_GATEWAY_URL:-https://ai-gateway.apps.ltic.ubc.ca/v1}"
+    answer=$(printf 'header = "Authorization: Bearer %s"\n' "$UBC_AI_GATEWAY_API_KEY" |
+      curl -sS -K - -m 20 -w '\n%{http_code}' -H 'content-type: application/json' \
+        -d "{\"model\":\"$model\",\"messages\":[{\"role\":\"user\",\"content\":\"Say ok\"}],\"max_completion_tokens\":16}" \
+        "${gw%/}/chat/completions" 2>/dev/null) || true
+    status=$(printf '%s' "$answer" | tail -1)
+    case "$status" in
+      200) echo "$model answered"; exit 0 ;;
+      000 | '') echo "not checked — the gateway could not be reached (is the network on?)"; exit 0 ;;
+    esac
+    why=$(printf '%s' "$answer" | sed -n 's/.*"provider_specific_fields": *{"code": *"\([a-z_]*\)".*/\1/p' | head -1)
+    echo "$model answers $status${why:+ ($why)} at the gateway — every capable call falls back to the slower on-premise model. Name a model that answers in MANIFEST_CAPABLE_MODEL and restart the control plane, or ask the gateway's operators"
+    exit 1
+  )
+}

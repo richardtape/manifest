@@ -26,6 +26,8 @@ export { SECRET_PATTERNS, scanText } from './secret-patterns.js'
 export type { SecretFinding, SecretPattern } from './secret-patterns.js'
 export {
   STALENESS_THRESHOLD_DAYS,
+  SYFT,
+  GRYPE,
   ScanError,
   assessScan,
   generateSbom,

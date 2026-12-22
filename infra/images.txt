@@ -13,6 +13,10 @@ curlimages/curl:8.11.1
 # `make reset` + re-seed that still has them.
 anchore/syft:v1.51.1
 anchore/grype:v0.118.0
+# §12's builder, run by the daemon from its own store as the scanners are. It was named only
+# in runtime/docker/builder.ts until 2026-12-21, so no seed pulled it and no doctor asked:
+# a machine that had pruned its unused images failed every build.
+moby/buildkit:v0.32.2-rootless
 
 # LiteLLM, AND IT IS PINNED BY DIGEST RATHER THAN BY TAG — the only line here
 # that is. `ghcr.io/berriai/litellm:main-stable` is a MOVING tag: measured

@@ -478,6 +478,24 @@ check_registry_has_bases() {
 }
 check "base images are IN the local registry, not merely pulled"  check_registry_has_bases
 
+# AND THE ONES THE DAEMON RUNS ARE IN THE DAEMON (2026-12-21). The registry check above cannot see
+# this: the builder, the scanners, the probe and an app's Mongo are containers the control plane
+# creates through the Engine API, from the daemon's own store, at the moment they are needed — so a
+# `docker image prune -a` removes them while every other check stays green, and the next build fails.
+check_daemon_images() {
+  local missing="" n=0 line digest
+  for line in $(grep -E '^(moby/buildkit|anchore/|curlimages/curl|mongodb/)' infra/images.txt); do
+    n=$((n + 1))
+    digest=$(awk -F '\t' -v t="$line" '$1 == t { print $2; exit }' infra/images.lock)
+    docker image inspect "${line%%:*}@$digest" >/dev/null 2>&1 || missing="$missing $line"
+  done
+  n=$((n + 1))
+  docker image inspect manifest-egress:local >/dev/null 2>&1 || missing="$missing manifest-egress:local"
+  [ -z "$missing" ] && { echo "$n images, each at its pinned digest"; return 0; }
+  echo "NOT in the daemon:$missing — builds or deploys will fail. Run: make seed (it needs the network)"; return 1
+}
+check "the images the control plane runs are in the daemon"  check_daemon_images
+
 # THE GITHUB FAKE'S IMAGE (the D5 plan, Task 5). It is behind the `github` profile, and a
 # plain `compose build` SKIPS a profiled service (measured 2026-09-24, [M13]) — so a
 # `make seed` that forgot the profile would leave it unbuilt, and `make github-up` would
@@ -569,6 +587,8 @@ check_warn "the vulnerability database is fresh"  scanner_db_age
 # THE UBC AI GATEWAY KEY'S EXPIRY — fourteen days ahead (scripts/lib/gateway.sh, shared with `make demo-gateway`'s
 # phase 0).
 check_warn "the UBC AI Gateway key is not near its expiry"  gateway_key_expiry
+# AND THE MODEL ITSELF ANSWERS — a key with months left does not say so (scripts/lib/gateway.sh).
+check_warn "the capable model answers at the UBC AI Gateway"  capable_model_answers
 
 # NOT just "the file is there". `make seed` and the Makefile's `.env` target both
 # copy .env.example ONLY when .env is absent — an existing developer's .env never

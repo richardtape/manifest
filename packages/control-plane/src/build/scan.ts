@@ -88,7 +88,7 @@ const isBaseOwned = (v: Vulnerability, baseLayerIds: ReadonlySet<string>): boole
  *    this platform exists to deploy. C6 forbids a library change being a
  *    prerequisite; §12 forbids an app waiving the gate; the two could not both hold.
  *    Rich's call, 2026-09-08: block on fixable, record the rest. (Since 2026-10-03 the
- *    blueprint pins passport-ubcshib 0.1.7-rc.1, on `@node-saml/passport-saml`, and
+ *    blueprint pins passport-ubcshib 0.1.7, on `@node-saml/passport-saml`, and
  *    none of those findings is in an app's tree; the rule stays, for the next one.)
  *
  *    The gate keeps its teeth for what §12 built it for — a hallucinated or
@@ -183,7 +183,7 @@ export function assessScan(input: {
   }
 }
 
-const SYFT = 'anchore/syft:v1.51.1'
+export const SYFT = 'anchore/syft:v1.51.1'
 export const GRYPE = 'anchore/grype:v0.118.0'
 
 /** At most this many unfixable findings are named in a summary; all of them are counted. */

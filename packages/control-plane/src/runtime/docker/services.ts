@@ -1,6 +1,6 @@
 import type { ServiceBinding, ServiceHandle } from '../driver.js'
 import { resolveServiceImage } from '../../services/index.js'
-import { EngineError, type EngineClient } from './engine.js'
+import { assertCreated, EngineError, type EngineClient } from './engine.js'
 import {
   appNetwork,
   serviceContainer,
@@ -65,8 +65,9 @@ export async function createServiceContainer(
     Name: volume,
     Labels: { 'manifest.slug': binding.projectSlug },
   })
-  await engine.post(`/containers/create?name=${name}`, {
-    Image: `${image.image}@${image.digest}`,
+  const reference = `${image.image}@${image.digest}`
+  const created = await engine.post(`/containers/create?name=${name}`, {
+    Image: reference,
     Env: [
       `MONGODB_INITDB_ROOT_USERNAME=${creds.username}`,
       `MONGODB_INITDB_ROOT_PASSWORD=${creds.password}`,
@@ -107,6 +108,12 @@ export async function createServiceContainer(
     },
     Labels: { 'manifest.slug': binding.projectSlug, 'manifest.environment': kind },
   })
+  assertCreated(
+    created,
+    reference,
+    'SERVICE_IMAGE_MISSING',
+    '`make seed` pulls the service images, with the network on (infra/images.txt).',
+  )
 }
 
 /**

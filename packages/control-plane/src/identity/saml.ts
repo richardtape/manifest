@@ -43,8 +43,8 @@ import type { IdpSessionHandle } from './session.js'
  *
  * `passport-ubcshib` itself is fixed upstream since: 0.1.7 moves it onto
  * `@node-saml/passport-saml` 5.1.1 — the same `@node-saml/node-saml` 5.1.0 core as this
- * module, installed separately in each app — and the blueprint pins 0.1.7-rc.1 since
- * 2026-10-03 (the faculty-ready plan's Task 17).
+ * module, installed separately in each app — and the blueprint pins 0.1.7 since
+ * 2026-12-21 (its rc.1 from 2026-10-03, the faculty-ready plan's Task 17).
  */
 
 /** §9's OID vocabulary, as the Manifest IdP releases it after `core:AttributeMap`

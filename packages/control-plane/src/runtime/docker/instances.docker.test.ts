@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { InstanceSpec } from '../driver.js'
 import { instanceName } from '../driver.js'
@@ -16,6 +17,9 @@ import {
 const engine = createEngineClient({ socketPath: resolveSocketPath() })
 const SLUG = 'insttest'
 const RELEASE = '9f1c4d2e-7a3b-4c5d-8e6f-0a1b2c3d4e5f'
+const ALPINE_DIGEST = /^alpine:3\.22\t(sha256:[0-9a-f]{64})$/m.exec(
+  readFileSync(new URL('../../../../../infra/images.lock', import.meta.url), 'utf8'),
+)![1]!
 let deps: Parameters<typeof ensureInstanceContainer>[2]
 
 // A container that serves nothing: this task tests lifecycle, not the app. Task 17
@@ -33,10 +37,9 @@ const spec = (): InstanceSpec => ({
   releaseId: RELEASE,
   image: {
     repository: 'alpine',
-    // alpine:3.22. The digest this task originally carried was alpine:3.20 —
-    // the very thing Task 3's comment warns against, since 3.20 is in neither
-    // infra/images.txt nor the local registry and so is unavailable offline.
-    digest: 'sha256:14358309a308569c32bdc37e2e0e9694be33a9d99e68afb0f5ff33cc1f695dce',
+    // READ FROM infra/images.lock, never restated: `make seed` moves the tag's digest there,
+    // and a copy here named an image the daemon no longer held (2026-12-21).
+    digest: ALPINE_DIGEST,
   },
   env: { MANIFEST_ENV: 'staging' },
   port: 8080,

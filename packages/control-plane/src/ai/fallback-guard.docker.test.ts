@@ -660,7 +660,9 @@ describeDocker(
       expectTheFallbacksAnswer(r)
       const { stdout, stderr } = await run(
         'docker',
-        ['logs', '--since', '5m', 'manifest-litellm'],
+        // `--tail` too: `--since` alone reads from the oldest file, and stops for good at one a
+        // crash damaged — it answered nothing on 2026-12-21, with the line in the log.
+        ['logs', '--since', '5m', '--tail', '5000', 'manifest-litellm'],
         {
           maxBuffer: 64 * 1024 * 1024,
         },

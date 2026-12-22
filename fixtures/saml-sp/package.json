@@ -6,9 +6,9 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "express": "4.22.2",
+    "express": "4.22.3",
     "express-session": "1.19.0",
     "passport": "0.7.0",
-    "passport-ubcshib": "0.1.7-rc.1"
+    "passport-ubcshib": "0.1.7"
   }
 }
