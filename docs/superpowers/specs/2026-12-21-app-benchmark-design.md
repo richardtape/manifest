@@ -1,6 +1,6 @@
 # The app benchmark — does a change make better apps? — design
 
-**DRAFT, 2026-12-21, awaiting Rich.** Nothing is built. Its sibling is
+**DRAFT, 2026-12-21. Rich, the same day, on the five requests: *"the requests look right"*.** The design as a whole awaits his approval; nothing is built. Its sibling is
 [`2026-12-21-course-materials-toolkit-design.md`](2026-12-21-course-materials-toolkit-design.md); request 5 below needs it.
 
 ## Why
@@ -54,8 +54,7 @@ runs differ by one named thing.
 
 ## The five requests
 
-Written as faculty would say them. *Facts* are what the person knows if asked. **Rich: please correct these — they decide what
-"better" means.** Each also gets the common checks: a student cannot open the instructor's pages, by link or by request;
+Written as faculty would say them. *Facts* are what the person knows if asked. **Rich read these on 2026-12-21: *"the requests look right."*** Each also gets the common checks: a student cannot open the instructor's pages, by link or by request;
 what was entered survives a new version; a stranger is refused.
 
 **1. Reading reflections** — *the simple one*
