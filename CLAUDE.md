@@ -71,9 +71,9 @@ vulnerability database in the console, and FE-45 (Rich, 2026-10-03, 15:28; A2 aw
 member killed and replaced; KEPT at Rich's standing permission) — unowned since P11's LANDING 1 suites emptied 7100 (~11:27); its
 containers run on until a cleanup takes them; deleting the repository is his. **2026-11-24: the listing reads those FIVE** (`ask-my-notes`, `muddiest-point`, `office-hour-slots`, `topic-choice`, `vote-for-lectures`); two dry-run projects made that day were deleted through the API, which took their repositories with them. **The two apps' LEFTOVERS ARE GONE** (his answer 2,
   the same entry): A1's sitting 2 removed `reading-updates`' and `a8-clocks-1`'s 18 containers (`docker rm -f -v` by name), 6 networks, 12
-  volumes, 4 images and 6 LiteLLM users, read back to zero (2026-10-13, ~18:30). The other orphaned mirrors in `.manifest/repos`
-  (`dead-app-resources.sh` names them) are left as they are; a new project with one of those slugs is refused `SOURCE_REPOSITORY_EXISTS`;
-  removing one is his;
+  volumes, 4 images and 6 LiteLLM users, read back to zero (2026-10-13, ~18:30). The other leftover repositories in `.manifest/repos`
+  **were deleted 2026-12-21** at his word (*"yes, absolutely"*, 55 of them); his five kept ones remain, and a new project with one of their slugs is refused
+  `SOURCE_REPOSITORY_EXISTS`. `checkSlug` calls such a slug free, so clear them again after a run of demos and before showing anyone;
 - ~~**`make host-setup`, once, and a reboot after it**~~ DONE (2026-11-24): Docker Desktop 4.97+ cannot publish 80/443 on the edge's loopback
   addresses, so the edge is reached through three launchd relays (RUNBOOK, *What this does to your machine*, item 4). Done
   2026-11-25, and both came back after the restart of 2026-12-10 (`make doctor`, 2026-12-21);
