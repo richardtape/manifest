@@ -377,7 +377,9 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # load median 3.19) and again on driver 2.
 # EXPECT_TESTS 4240 -> 4243 (2026-12-21, out of plan, with Rich), no new file: `runtime/docker/builder.test.ts` (3: a missing
 # builder image named before anything starts, a create that answered, every build image in images.txt and images.lock).
-EXPECT_TESTS=4243
+# EXPECT_TESTS 4243 -> 4256 (2026-12-21, out of plan, with Rich), no new file: `ai/capable.test.ts` +7 (several fallbacks in
+# order, the one that may not answer left out), `ai/gateway-models.test.ts` +3 and `config.test.ts` +3 (an entry's options).
+EXPECT_TESTS=4256
 EXPECT_FILES=253
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.

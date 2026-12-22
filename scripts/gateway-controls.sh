@@ -13,7 +13,7 @@
 #
 #   (a) MANIFEST_UBC_AI_GATEWAY_URL=http://127.0.0.1:9/v1 — nothing listens there, so LiteLLM's capable model fails and
 #       its on-premise fallback answers. Predicted: step 2's "answered by the gateway" checks go red
-#       (x-litellm-attempted-fallbacks 1, the body's model qwen3.8:27b). It stands in for the network being off.
+#       (x-litellm-attempted-fallbacks 1, or 2 with a gateway model named before it, the body's model qwen3.8:27b). It stands in for the network being off.
 #   (b) UBC_AI_GATEWAY_API_KEY empty for the control plane — the fail-closed boot (Decision 4). Predicted: the ready line's
 #       capableModel and each gatewayModels entry `refused`, NO deployment at the gateway's address in /model/info, and the
 #       demo NOT RUN (exit 2). Restored, the boot registers them again and the demo's step 0 passes.

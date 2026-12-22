@@ -495,8 +495,8 @@ async function internalPhase(): Promise<void> {
       `${malformed.status} ${malformed.body.slice(0, 200)}`,
     )
     checks.ok(
-      'and the fallback was never asked (no x-litellm-attempted-fallbacks: 1)',
-      malformed.headers.get('x-litellm-attempted-fallbacks') !== '1',
+      'and no fallback was asked (no x-litellm-attempted-fallbacks above 0)',
+      Number(malformed.headers.get('x-litellm-attempted-fallbacks') ?? '0') === 0,
       String(malformed.headers.get('x-litellm-attempted-fallbacks')),
     )
 
