@@ -1,6 +1,6 @@
 # Course materials — apps that answer from a faculty member's readings — design
 
-**DRAFT, 2026-12-21, awaiting Rich's approval; his answers so far are at the end.** Nothing is built. Request 5 of
+**APPROVED BY RICH, 2026-12-21 (*"designs approved"*); his answers are at the end.** Nothing is built; its plan follows the benchmark's. Request 5 of
 [`2026-12-21-app-benchmark-design.md`](2026-12-21-app-benchmark-design.md) is its test.
 
 ## Why
@@ -116,5 +116,4 @@ one, so files stay staff-only.
 3. **The RAG service will be per app** — so `search` takes no course.
 4. **`ubc-docs-medium` parses documents**, so an app can read PDFs before the parsing service exists.
 
-**Open, one question:** which level are `ubc-embedding-small` and `ubc-docs-medium` approved to? His first answer was about a model on this laptop. These two run on
-`pickerel`, UBC's own hardware, as `ubc-qwen-27b` does, which he approved to `very-high`. *Recommended:* the same for both.
+5. **`ubc-embedding-small` and `ubc-docs-medium` are approved to `very-high`** — *"very-high for both"*. Both run on `pickerel`, UBC's own hardware, as `ubc-qwen-27b` does.

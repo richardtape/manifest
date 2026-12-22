@@ -1,6 +1,6 @@
 # The app benchmark — does a change make better apps? — design
 
-**DRAFT, 2026-12-21. Rich, the same day, on the five requests: *"the requests look right"*.** The design as a whole awaits his approval; nothing is built. Its sibling is
+**DRAFT, 2026-12-21. Rich, the same day, on the five requests: *"the requests look right"*.** **APPROVED BY RICH, 2026-12-21: *"designs approved, write the benchmark plan"*.** Nothing is built. Its sibling is
 [`2026-12-21-course-materials-toolkit-design.md`](2026-12-21-course-materials-toolkit-design.md); request 5 below needs it.
 
 ## Why
