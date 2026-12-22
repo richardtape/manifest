@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **⚠ WRITTEN SPECULATIVELY, 2026-12-21, by `manifest-coord` with Rich, while the app benchmark is being built. AWAITING RICH'S REVIEW.** Every
+> **⚠ WRITTEN SPECULATIVELY, 2026-12-21, by `manifest-coord` with Rich, while the app benchmark is being built. ✅ APPROVED BY RICH the same evening (*"approved"*, to four questions: the plan; spec actions A and B as drafted; the package's pull request and release his; the apps needing UBC's gateway).** Every
 > fact in *Read this first* was read or measured that day, at manifest `d9f95708`. **Task 1 checks each again before anything is built**, and is done alone.
 
 **Goal:** A faculty member asks for an app that answers from their own readings, and gets one: it takes PDFs, Word and text files, answers with the reading and page, and says when the readings do not cover it.
@@ -23,7 +23,7 @@
 - First version: PDF, Word (`.docx`), Markdown and plain text, **10 MB** a file (the edge's limit), **300 pages**; only staff add, replace or remove.
 - `ubc-docs-medium` is called with the prompt exactly `<doclang>`, `skip_special_tokens: false`, temperature 0, one page image at 144 DPI (scale 2).
 - **`~/Developer/ubc-genai-toolkit` is read-only.** The package is changed in a separate clone, on a branch. **The pull request and `npm publish` are Rich's.**
-- Spec changes are Rich's: A and B at the end are drafts, applied only at his word, before the task that needs them.
+- Spec actions A and B at the end are **approved as drafted**: A is applied at Task 3's open, B at Task 2's, each with the shared HTML pages checked.
 - House rules hold: commit on `main` by named paths; `pnpm test`, lint, typecheck and format clean; `pnpm test:docker` for Tasks 2, 3 and 7; the platform window asked of `manifest-coord`.
 
 ## Read this first — what was true on 2026-12-21
@@ -264,7 +264,7 @@ export type ReadPage = (png: Buffer) => Promise<Block[]>
 
 ---
 
-## Spec actions, drafted — Rich's to decide
+## Spec actions — approved by Rich as drafted, 2026-12-21, not yet applied
 
 - **A. §8's table gains a row**: `DOCUMENTS_MODEL` — *the app's logical document-reading model, called on the chat route with a page image* — *if declared*. And §7's note on kinds: *a catalogue entry is a chat, an embedding or a document model.* Needed by Task 3.
 - **B. §21's inventory, Qdrant**: *run with its own API key, telemetry off, its data on the app environment's volume.* Records Task 2.
