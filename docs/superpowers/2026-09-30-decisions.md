@@ -2293,3 +2293,14 @@ Same rule: each answer is Rich's own, given in this session to the context, opti
        in `.env`, after `2690e46d`. `gpt-6.1-sol` answers 401 at the gateway. Proved the same day: an app described, planned, built
        and healthy in 2 min 19 s, six calls on `gpt-6-luna` and no fallback.
     Left as it is, and named: the apps' Mongo SERVER stays 7.0.28 (7.0.48 exists) — it holds app data, so it moves on its own.
+
+    On 2026-12-21, the same evening, in chat to `manifest-coord` (the fifth coordinated run; its brief is manifest-app's
+    `docs/plans/2026-12-21-coordination-5.md`):
+    1. Two designs approved (the app benchmark; course materials), `ubc-embedding-small` and `ubc-docs-medium` at `very-high`, and five
+       plans: the benchmark (built by another session, subagent-driven), course materials, skills and toolkits (one catalogue, in place of
+       BYOA's Tasks 6a and 6b; an app has one style, UBC's by default, and a faculty member's own words win), Luna against Sol, and
+       saying when a smaller model is working, its sentences word for word.
+    2. Fixes landed in manifest-app: the lead told the app's fixed name (`f53a266`; two of two builds at an edited address had stopped on it);
+       a refused answer's second attempt told why, the reason kept (`abcefaa`).
+    3. "yes, go ahead with all three": intake on the capable model, `MANIFEST_INTAKE_MODEL=default-chat-large` in `.env`. A booking app that
+       evening: two questions, both sensible, no refusal; described to built in 160 s, 11 Luna calls, 1.7 cents.
