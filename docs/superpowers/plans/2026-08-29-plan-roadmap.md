@@ -1819,6 +1819,13 @@ through a fixture whose lockfile the operation itself produced). **Three spec ac
 in the builder and a full install through the mirror stand as written, their spec-action words his at review. **Placed** after §24's
 three plans (*"A1 → B → A2"*), before the vulnerability database.
 
+### Course materials — retrieval over a faculty member's readings — WRITTEN 2026-12-21, SPECULATIVE, AWAITING RICH'S REVIEW: [`2026-12-21-course-materials.md`](./2026-12-21-course-materials.md), 8 tasks
+
+Its design is approved (Rich, 2026-12-21: [`../specs/2026-12-21-course-materials-toolkit-design.md`](../specs/2026-12-21-course-materials-toolkit-design.md)). It closes FE-21
+(Qdrant in a blueprint) and makes the catalogue's `qdrant` run at all: until its Task 2 the service gets Mongo's settings. Two spec actions drafted (§7/§8 `DOCUMENTS_MODEL`;
+§21's Qdrant row), neither applied. Written beside the app benchmark (manifest-app `docs/plans/2026-12-21-app-benchmark.md`, under its fifth coordinated run's brief); where it goes in the order
+is Rich's.
+
 ### BYOA on the laptop — WRITTEN AND APPROVED 2026-10-13: [`2026-10-13-byoa-on-the-laptop.md`](./2026-10-13-byoa-on-the-laptop.md), 10 tasks in 9 sittings, AFTER FE-32 AND BEFORE PHASE 3 (Rich, `0b17f87` answer 2)
 
 Design approved whole (`c5df7db`; [`2026-10-13-byoa-on-the-laptop-design.md`](./2026-10-13-byoa-on-the-laptop-design.md)). Fresh review
