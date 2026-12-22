@@ -2015,6 +2015,25 @@ it belongs among the traps the next sitting is most likely to hit.
   correctly (`sso/login.docker.test.ts`). `sso/testing.ts`'s `idpLogTail` now asks for less until something answers
   and throws if nothing does, and the test compares the LAST matching line, not a count. **An empty log read is not a
   quiet container**; read a short tail before believing it.
+- **And with NO `--tail` it can stop at a damaged file and call it the end.** 2026-12-21, engine 29.10.1, `manifest-litellm`,
+  650,000 lines: `docker logs` ended at the Mac's reboot of 2026-12-10, `--since 10m` and `--since 3h` answered nothing, and
+  `--tail 100000` read to the present. A working guard was taken for a silent one on that evidence, and "fixed", before the
+  tail was tried. **Always pass `--tail`** — with `--since`, both (`--since 10m --tail 5000` answered). It matters most where
+  an empty read is a PASS: `make demo-gateway`'s search of that log for the gateway key was reading only the old part.
+- **`docker image prune -a` removes the images the control plane runs, and `make doctor` stayed green about it.** The
+  builder (`moby/buildkit`), Syft, Grype, the probe's `curl`, vegeta and the GitHub fake belong to no container between
+  uses. 2026-12-21: BuildKit was gone, it was in no seed list and no check, and every build failed `BUILDER_NOT_READY … a
+  malformed buildkitd.toml` — the create had answered 404, which the engine client maps to `undefined`, and nobody looked.
+  Now `BUILDER_IMAGE_MISSING`, `SERVICE_IMAGE_MISSING` and `EGRESS_IMAGE_MISSING` name the image, BuildKit is in
+  `infra/images.txt`, and doctor's *the images the control plane runs are in the daemon* asks for each. `make seed` restores.
+- **The gateway's key can be good and its model still dead.** 2026-12-21: `gpt-6.1-sol` answered 401 `expired_secret_key` —
+  the GATEWAY's credential for its provider, not ours — while the same key got 200 from `gpt-6-luna`. Every capable call fell
+  back to `qwen3.8:27b`, and an app's first build ended `MODEL_STALLED` after four minutes. The signs: `make doctor`'s *the
+  capable model answers at the UBC AI Gateway*; `x-litellm-attempted-fallbacks: 1`; the guard's *allowed a fallback* lines.
+- **Docker runs out of network addresses, and the red names a network test.** `POST /networks/create failed (400): all
+  predefined address pools have been fully subnetted` — 2026-12-21, the Docker tier, with 41 networks: 30 before Manifest made
+  one (Rostra, Offprint, live-poll and others), the rest three demos' and the tier's own. Every environment of every app takes
+  one. `docker network ls -q | wc -l` before a tier or a demo; `scripts/dead-app-resources.sh --apply` frees Manifest's own.
 
 ## Images already pulled
 

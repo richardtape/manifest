@@ -2279,3 +2279,16 @@ Same rule: each answer is Rich's own, given in this session to the context, opti
        two fixes naming the reds; fix all three first; leave it uncommitted): "Let's fix the tests please, I don't want a failing
        build." (2026-11-25) — the Postgres image refreshed (16.13 -> 16.16, tzdata 2026a -> 2026f), the Vancouver test's change days
        moved to 2025's, a `make verify` check that Postgres and Node agree, and the IdP log helper made to survive an empty tail.
+
+    On 2026-12-21, in one working session with Rich (not a coordinated run; no plan) — THE PLATFORM HARDENED FOR A DEMO. He asked
+    where the project stood and how near a demo it was; a live run found every build failing (the BuildKit image pruned), the
+    capable model dead at UBC's gateway, and a `mongodb` driver the next database refresh would refuse. His answer: "let's get
+    everything updated first, the driver change the vuln db etc. Let's get everything really hardened before we add the model
+    changes." So, in that order:
+    1. Done: `mongodb` 6.12.0 -> 7.10.1 (GHSA-qmhq-mh7j-xr7c, Critical, fixed in 7.8.0 and in no 6.x; GHSA-77w5-j825-v4qm, High),
+       express 4.22.3, passport-ubcshib 0.1.7 final (the blueprint's own note asked for it), ubc-genai-toolkit-llm 0.7.4,
+       node:24-alpine at v24.24.0; `make refresh-vulndb` (built 2026-12-21T06:26:26Z); BuildKit pinned and seeded; a missing
+       image named; two `make doctor` checks (the daemon's images; the capable model answers).
+    2. NOT done, and his next: `MANIFEST_CAPABLE_MODEL`, still `ubc-ai-gateway/gpt-6.1-sol`, which answers 401 at the gateway.
+       `gpt-6-luna` answers, and built an app from a description in 2 min 39 s that day.
+    Left as it is, and named: the apps' Mongo SERVER stays 7.0.28 (7.0.48 exists) — it holds app data, so it moves on its own.

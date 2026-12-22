@@ -164,7 +164,7 @@ keeps the number as that sitting left it, dated.
 - **Refreshing the vulnerability database — weekly, with the network on: `make refresh-vulndb`** (added 2026-09-24
   at Rich's request; `scripts/refresh-vulndb.sh` re-reads Grype's own status afterwards and names the new build
   date). **Last run by Rich 2026-09-29 (it had been 2026-09-24); refreshed again 2026-10-03 by the faculty-ready plan's sitting 5's `make
-  seed`, then on 2026-10-09 (20:05–20:09 PDT) by `make refresh-vulndb` at Rich's standing yes (the coordinated run, before A8's launch) — built `2026-10-09T06:32:32Z` (doctor's own command); and on 2026-10-15 (22:46–22:47 PDT) by `make refresh-vulndb` at the standing yes, by B's sitting 5 before its Docker tier — built `2026-10-15T06:30:36Z` — so NEXT DUE after 2026-10-22.** Nothing needs to be up or down but
+  seed`, then on 2026-10-09 (20:05–20:09 PDT) by `make refresh-vulndb` at Rich's standing yes (the coordinated run, before A8's launch) — built `2026-10-09T06:32:32Z` (doctor's own command); and on 2026-10-15 (22:46–22:47 PDT) by `make refresh-vulndb` at the standing yes, by B's sitting 5 before its Docker tier — built `2026-10-15T06:30:36Z` — so NEXT DUE after 2026-10-22 (since then: 2026-11-23, and 2026-12-21, built `2026-12-21T06:26:26Z`; next due after 2026-12-28).** Nothing needs to be up or down but
   Docker Desktop; it downloads a ~175 MB archive and unpacks ~2.8 GB, ~1–3 minutes. The database is now built
   `2026-10-15T06:30:36Z`, and `make doctor` reads 0 warnings — and names the target in its staleness line. **Once
   it is past §12's seven days**, every scan WARNS rather than blocks at build time (by design — C1 lets an offline
@@ -2168,9 +2168,12 @@ reasoning is recorded.**
   since 2026-11-24 — measured through the test fake and through LiteLLM's Ollama path. *Proposed:* the divergence reworded as
   version-bound, the blueprint's obligation to pass `float` kept (apps made before the move hold 0.7.0). **Rich's: approve, reword
   or leave each.** The four shared HTML pages are swept with whichever is applied.
-- **A REBOOT HAS NOT BEEN MEASURED SINCE THE EDGE'S RELAYS** (2026-11-24): `make host-setup`'s boot job is written to re-add both
-  aliases and then load the relays; whether it does is `make doctor` after Rich's next restart (*the edge's three relays are
-  listening*). Until then a reboot may need `make host-setup` again.
+- **THE EDGE'S RELAYS SURVIVED A REBOOT — measured 2026-12-21**, after the Mac's restart of 2026-12-10: `make host-setup`'s boot
+  job (`local.manifest.edge-boot`, installed 2026-11-25) is in place, and doctor reads both aliases and all three relays up.
+- **AN APP MADE BEFORE 2026-12-21 KEEPS `mongodb` 6.12.0, AND ITS NEXT BUILD IS REFUSED** (`BUILD_SCAN_BLOCKED`,
+  GHSA-qmhq-mh7j-xr7c, Critical, no 6.x fix) while the vulnerability database is fresh: an app keeps the skeleton it was made
+  from. No such app holds a project row today; the kept repositories in `Manifest-local-dev` are such apps. FE-32 is what would
+  let an agent move the pin; until then a person edits `package.json` and the lockfile. Rich's, before a kept app is shown again.
 
 - **AN APP MADE BEFORE A1'S SAML REQUEST CACHE (`0ba9af8`) WOULD BREAK SIGN-IN ON TWO INSTANCES, AND NOTHING SAYS SO** (raised 2026-10-14
   by A1's sitting 8's whole-branch review, M6, deferred as minor): an app keeps the skeleton it was made from, so one made before

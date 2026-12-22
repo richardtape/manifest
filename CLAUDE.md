@@ -50,8 +50,13 @@ vulnerability database in the console, and FE-45 (Rich, 2026-10-03, 15:28; A2 aw
 - **the offline acceptance** — `scripts/offline-acceptance.sh`, run by hand, because turning the network off from a tool call cuts the
   agent off too;
 - **the second-machine clean clone**;
-- **`make refresh-vulndb`, weekly, with the network on** — next due after **2026-11-30** (`make refresh-vulndb` on 2026-11-23, at Rich's word, built 2026-11-23T06:28:32Z — the first since 2026-10-15, and it refused every `node-ts-mongo@1` build until the blueprint's pins moved: TRAPS.md's newest entry; **build the starter after every refresh**); past seven days `make doctor` warns and
+- **`make refresh-vulndb`, weekly, with the network on** — next due after **2026-12-28** (run 2026-12-21 with Rich, built
+  2026-12-21T06:26:26Z, AFTER `mongodb` moved to 7.10.1: the third advisory in ten weeks that would have refused every
+  `node-ts-mongo@1` build. **Build the starter after every refresh**); past seven days `make doctor` warns and
   §13's `scans` item refuses every production launch;
+- **the capable model, `gpt-6.1-sol`, answers 401 at UBC's gateway** (2026-12-21: the gateway's own provider credential expired, not our
+  key) — everything falls back to the slow on-premise model and an app's build stalls. `gpt-6-luna` answers. Changing
+  `MANIFEST_CAPABLE_MODEL` is Rich's next step, after the hardening; `make doctor` says whether it answers;
 - **the UBC AI Gateway's virtual key** (`UBC_AI_GATEWAY_API_KEY`; Rich created it 2026-10-03 — **a 30 USD budget** (not the 20 first
   recorded; Rich, 20:56), **expiring 2027-01-01 15:23**, no rpm/tpm limits, all models). Rotate it before then: an expired key answers 401,
   which the fallback answers with the on-prem model — since the gateway plan's sitting 3 with one `manifest_guard: allowed a fallback` line in
@@ -69,10 +74,9 @@ containers run on until a cleanup takes them; deleting the repository is his. **
   volumes, 4 images and 6 LiteLLM users, read back to zero (2026-10-13, ~18:30). The other orphaned mirrors in `.manifest/repos`
   (`dead-app-resources.sh` names them) are left as they are; a new project with one of those slugs is refused `SOURCE_REPOSITORY_EXISTS`;
   removing one is his;
-- **`make host-setup`, once, and a reboot after it** (2026-11-24): Docker Desktop 4.97+ cannot publish 80/443 on the edge's loopback
-  addresses, so the edge is reached through three launchd relays (RUNBOOK, *What this does to your machine*, item 4). Rich installed a
-  STOPGAP of the same three by hand that day; `make host-setup` replaces it with the kept form and adds the boot job. Whether both come
-  back after a restart is unmeasured — `make doctor` says;
+- ~~**`make host-setup`, once, and a reboot after it**~~ DONE (2026-11-24): Docker Desktop 4.97+ cannot publish 80/443 on the edge's loopback
+  addresses, so the edge is reached through three launchd relays (RUNBOOK, *What this does to your machine*, item 4). Done
+  2026-11-25, and both came back after the restart of 2026-12-10 (`make doctor`, 2026-12-21);
 - **the `MANIFEST_APP_PLAN_MODEL=default-chat-large` line in `.env` — no longer needed, and Rich's to remove**: the faculty front-end's
   two `ask-my-notes` defects are FIXED on manifest-app's `main` (`ec7cf43`: it plans on the first model the session offers; `e25cdd2`: a
   fault's change sees the app's output — the coordinated run's A1, 2026-10-08; the platform's two were `1e96502`). The line is harmless:
