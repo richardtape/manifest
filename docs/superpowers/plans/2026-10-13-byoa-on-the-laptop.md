@@ -1409,6 +1409,9 @@ git commit -m "feat(build): Manifest's own credentials in the secret scanner —
 
 ## Task 6a: Toolkits served — a catalogue beside blueprints (FE-19), `cwl` and `models` first
 
+> **⚠ TAKEN OVER, 2026-12-21 (Rich, *"Yes"*), WITH TASK 6b**, by [`2026-12-21-skills-and-toolkits.md`](./2026-12-21-skills-and-toolkits.md): one catalogue for toolkits and skills, `listSkills` and `getSkill`.
+> Do not build either here. If that plan has not run when this one starts, ask Rich which goes first.
+
 **Files:**
 - Create: `packages/control-plane/src/toolkits/{descriptor.ts,registry.ts,index.ts,toolkits.test.ts}`, `api/routes/toolkits.ts`,
   `api/representations/toolkits.ts`, `toolkits/cwl/toolkit.yaml`, `toolkits/cwl/agents/CWL.md`, `toolkits/models/toolkit.yaml`,

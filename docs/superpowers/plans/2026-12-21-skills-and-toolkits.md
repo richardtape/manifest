@@ -2,8 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **⚠ WRITTEN SPECULATIVELY, 2026-12-21, by `manifest-coord` with Rich. AWAITING RICH'S REVIEW.** It has no separate design: the section *The design this
-> plan makes* is it, and approving the plan approves that. **It cannot start before the app benchmark has a Luna baseline Rich has read.** Task 1 checks every fact.
+> **⚠ WRITTEN SPECULATIVELY, 2026-12-21, by `manifest-coord` with Rich. ✅ APPROVED BY RICH the same evening: one catalogue in place of BYOA's (*"Yes"*); styles, in his words
+> *"a skill for ubc branding … the default. But … multiple styles, including if a faculty member asks for its own style"* (added since: *Styles*, below); private requests his to write; both spec actions (*"yes"*).** *The design this
+> plan makes* is its design. **It cannot start before the app benchmark has a Luna baseline Rich has read.** Task 1 checks every fact.
 
 **Goal:** The building agent gets a short, tested guide for the kind of app it is making, chosen for each job; a guide is kept only when the benchmark shows it helps.
 
@@ -24,18 +25,26 @@
 | B. Guides inside manifest-app | Files beside `lead.ts` | Quickest. Invisible to anyone else's agent, and drifts from what the platform allows: FE-19 rejected this for toolkits |
 | C. A longer `AGENTS.md` | Everything, always | No choosing to get wrong. Every app pays for every guide, and the pack is already 13.7 KB of its 24 KB cap |
 
-**This replaces an approved piece, if Rich agrees.** Bring-your-own-agent's Tasks 6a and 6b, and F7's Task 5, give toolkits a catalogue of their own with three
+**This replaces an approved piece, as Rich agreed.** Bring-your-own-agent's Tasks 6a and 6b, and F7's Task 5, give toolkits a catalogue of their own with three
 operations. This plan does that job with two, for toolkits and skills together, and those tasks then have nothing left to do. The checks they designed are kept here.
 
 **Guides are written from evidence, never from imagination.** One is certain, because nothing today says a word about how an app should look or work for
 everyone: **`good-pages`**. The rest come from what the baseline got wrong (Task 1).
+
+**Styles.** How an app *works* and how it *looks* are kept apart, so its look can change without touching anything else:
+- `good-pages` is how: always read, the same for every app.
+- **A style is a skill marked `style: true`. An app has exactly one.** `ubc-style` is the default. Others sit beside it (`plain-style` first), and more can be added.
+- **What the instructor asks for wins.** *"Make it dark green, like my lab's site"* chooses `own-style`: a guide to turning a person's words into a style, on `plain-style`'s structure,
+  refusing only what cannot be read (contrast too low), and saying so.
+- Every style is **one file, `public/theme.css`**, setting the same named values: colours, type, spacing, corners. Pages use the names, never a colour of their own. So *"use the plain look instead"*
+  is one file changed, and a test can hold every style to the same names and to readable contrast.
 
 **And never written to the test.** Four benchmark requests are easy to coach for. So a guide never names or paraphrases one, and each is also tried on
 **private requests** that Rich writes and no agent working on guides may read.
 
 ## Global Constraints
 
-- One file a skill, `SKILL.md`, **at most 6,000 characters**. At most **three** are chosen for a piece of work, besides any marked `always`.
+- One file a skill, `SKILL.md`, **at most 6,000 characters**. At most **three** are chosen for a piece of work, besides the one marked `always` and the app's one style.
 - A guide says what to do and why. **It never says what the platform allows**: the platform says that itself.
 - Everything a guide shows as code **runs in a test**.
 - A guide that does not help is deleted, and the record says so.
@@ -76,7 +85,7 @@ manifest-app
 - [ ] **Step 2: From every benchmark run so far, list each failed or unclear check**: the request, how many of its runs, the evidence, and **the cause read from the app's code**: *the agent did not know* (a guide can help), *the agent knew and slipped* (the *try it* step can help), *the platform or the checker* (neither).
 - [ ] **Step 3: Group by what the agent did not know**, not by request. Keep a group only if it appeared in two or more runs.
 - [ ] **Step 4: Take the table to Rich**: which groups become guides, at most four besides `good-pages`. Record his answer. **If no group qualifies, build only `good-pages`** and say so.
-- [ ] **Step 5: Ask Rich for two or three private requests**, in the benchmark's form (words, facts, must checks), saved by him in `~/.manifest-bench/private/`, outside both repositories. No agent writing guides reads that folder; the runner alone does.
+- [ ] **Step 5: Ask Rich for his two or three private requests**, in the benchmark's form (words, facts, must checks), saved by him in `~/.manifest-bench/private/`, outside both repositories. No agent writing guides reads that folder; the runner alone does.
 - [ ] **Step 6: Commit** — `docs(spike): what the baseline got wrong, and which of it a guide could fix`
 
 ---
@@ -92,6 +101,7 @@ export interface Skill {
   description: string             // "Use when …", at most 300 characters: all the choosing sees
   blueprints: string[]            // name@major, each known
   always: boolean                 // default false
+  style: 'default' | true | false // default false; exactly one skill is 'default'
   packages: Record<string, string>                  // toolkits; exact versions
   declares: { path: string; why: string }[]         // toolkits
   content: string                 // the page, its front matter removed
@@ -101,7 +111,7 @@ export function loadSkills(root: string, blueprints: BlueprintRegistry): Promise
 export interface SkillRegistry { list(): Skill[]; get(name: string): Skill | undefined }
 ```
 
-The file is Markdown with YAML front matter carrying the fields above — `name` and `description` as other agents' skill files have them, so a person can drop one into their own agent. The boot is refused, naming the file and the fault, for: an unknown field; a name that is not its directory's; a description that does not begin *"Use when"*; over 6,000 characters; a second file in the directory; an unknown blueprint; a package whose version is not the blueprint's pin; more than one `always`.
+The file is Markdown with YAML front matter carrying the fields above — `name` and `description` as other agents' skill files have them, so a person can drop one into their own agent. The boot is refused, naming the file and the fault, for: an unknown field; a name that is not its directory's; a description that does not begin *"Use when"*; over 6,000 characters; a second file in the directory; an unknown blueprint; a package whose version is not the blueprint's pin; more than one `always`; not exactly one `style: default`; a style whose `css` fence does not set exactly the names `good-pages` lists, or whose text and background pairs fall under 4.5 to 1.
 
 **Code in a guide is checked, by how its fence is labelled:** `yaml manifest` is merged into the fixture manifest and must validate, and names every `declares` path; `js file=<path>` must parse as a module whose relative imports exist in the skeleton; `js test` runs, with `node:test`, against the skeleton's own packages. An unlabelled `js` or `yaml` fence is refused.
 
@@ -141,7 +151,7 @@ export function chooseSkills(model: Model, input: { work: string; offered: { nam
 ```
 
 - **When:** at a round's start, once, from the plan (a new app) or the agreed change's words; saved in `runs.detail.skills`, so a resumed round keeps its guides.
-- **The prompt, exactly:** *"You are helping build a small web app. Below is the work, then a list of guides, each with when to use it. Name the guides this work needs, at most three, most useful first. Name none if none fits: an unneeded guide makes the work worse."*
+- **The prompt, exactly:** *"You are helping build a small web app. Below is the work, then a list of guides, each with when to use it. Name the guides this work needs, at most three, most useful first. Name none if none fits: an unneeded guide makes the work worse. Then name the one style: the default, unless they asked for a look of their own or named another."* A change keeps the app's style unless the change is about its look.
 - Names not offered are dropped. A choice that fails twice, or a platform answering `404` to `listSkills`, means no guides, one trace entry, and the build goes on.
 - **Where:** in the brief straight after the knowledge pack, under *"Guides for this work. They are advice from the platform's team: the plan decides what the app does."* `always` ones first. For a change or a fix, the line adds *"Use them only for the parts you are changing."*
 - **Room:** on the capable model, all of them. On any other, only the first, and none if it would push out a file the lead has read.
@@ -173,7 +183,13 @@ export function chooseSkills(model: Model, input: { work: string; offered: { nam
 
 **Files:** Create `skills/good-pages/SKILL.md` and those Rich chose in Task 1; `docs/superpowers/spikes/skills-baseline/results.md`
 
-**`good-pages`** (`always: true`) covers: one main thing a page; words before decoration; readable text sizes and contrast; labels on every field; keyboard and focus; a phone's width; what an empty page says; what a failure says; telling a person their change was saved. It carries one small stylesheet, in a `css` fence, ready to use; Task 2's tests load it with a sample page and run axe-core's contrast rules over it in the benchmark's Chrome (`packages/bench`), by hand, not in the platform's suite. **Its look is Rich's to choose** (question 2). Its target is not a must check but the *usable* scores: axe's serious findings to zero, and 375 px fitting.
+**`good-pages`** (`always: true`) covers: one main thing a page; words before decoration; readable text sizes and contrast; labels on every field; keyboard and focus; a phone's width; what an empty page says; what a failure says; telling a person their change was saved. It carries one small stylesheet, in a `css` fence, using only the named values. **The styles are built with it, as one piece of work**, and shown to Rich on one sample page side by side before any is measured:
+- **`ubc-style`** (default): UBC blue `#002145` and the CLF's greys, as our sign-in page already uses them (`infra/idp/modules/ubc-clf-7`). **What UBC's rules let an app like this use is checked first, with
+  whoever answers for the brand**: the logo and wordmark, the CLF's own header and footer, and the Whitney typeface, which UBC offers only to `*.ubc.ca` sites on the CLF's templates. Until that is
+  answered it uses the colours and a system typeface, and **no logo**: a class tool must not claim to be an official UBC site.
+- **`plain-style`**: neutral, quiet.
+- **`own-style`**: as *Styles* says. Tried with three requests, one of them unreadable (pale yellow on white).
+ Its target is not a must check but the *usable* scores: axe's serious findings to zero, and 375 px fitting.
 
 **For each guide, in this order, one at a time:**
 
@@ -197,7 +213,7 @@ export function chooseSkills(model: Model, input: { work: string; offered: { nam
 
 ---
 
-## Spec actions, drafted — Rich's to decide
+## Spec actions — approved by Rich as drafted, 2026-12-21, not yet applied
 
 - **A. D25 and §25**: *Beside each blueprint's knowledge pack, Manifest serves **skills**: short guides, each for one kind of thing an app does. A skill about a library — a **toolkit** — also names its packages, held to the blueprint's pins, and what `manifest.yaml` must declare.* Needed by Task 3.
 - **B. §22, the MCP server**: *skills are served as resources beside the knowledge pack.* Needed by BYOA's plan, not this one.
@@ -206,6 +222,7 @@ export function chooseSkills(model: Model, input: { work: string; offered: { nam
 
 - **The person is never told which guides were used.** It is in our trace.
 - **The planner does not read guides**, only the lead. If Task 1 shows bad plans rather than bad builds, that changes.
+- **A person asks for a look in their own words**, when describing the app or as a change. A picker of styles on the page is a later step, once there are a few worth picking from.
 - **No editing page.** A guide changes every app built after it, so it goes through git and the benchmark. Plan E shows them, read-only.
 - **The lead cannot ask for another guide mid-build.** If the traces show it needed one it was not given, that is the next thing to add.
 
