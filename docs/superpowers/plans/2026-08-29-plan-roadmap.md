@@ -1826,6 +1826,11 @@ Its design is approved (Rich, 2026-12-21: [`../specs/2026-12-21-course-materials
 §21's Qdrant row), neither applied yet. Written beside the app benchmark (manifest-app `docs/plans/2026-12-21-app-benchmark.md`, under its fifth coordinated run's brief); where it goes in the order
 is Rich's.
 
+### Skills and toolkits — guides the building agent reads, each kept only if it helps — WRITTEN 2026-12-21, SPECULATIVE, AWAITING RICH'S REVIEW: [`2026-12-21-skills-and-toolkits.md`](./2026-12-21-skills-and-toolkits.md), 7 tasks
+
+Waits on the app benchmark's Luna baseline. **It would take over BYOA's Tasks 6a and 6b and F7's Task 5** (the toolkit catalogue, FE-19) with one catalogue for both, if Rich agrees; those
+plans are unchanged until then. Two spec actions drafted (D25/§25; §22), neither applied.
+
 ### BYOA on the laptop — WRITTEN AND APPROVED 2026-10-13: [`2026-10-13-byoa-on-the-laptop.md`](./2026-10-13-byoa-on-the-laptop.md), 10 tasks in 9 sittings, AFTER FE-32 AND BEFORE PHASE 3 (Rich, `0b17f87` answer 2)
 
 Design approved whole (`c5df7db`; [`2026-10-13-byoa-on-the-laptop-design.md`](./2026-10-13-byoa-on-the-laptop-design.md)). Fresh review
