@@ -896,6 +896,58 @@ describe('UBC’s AI Gateway’s own models, from one setting (the UBC AI Gatewa
   })
 })
 
+describe('a MANIFEST_GATEWAY_MODELS entry’s options, after its level (2026-12-21)', () => {
+  const parse = (value: string) =>
+    loadConfig({ ...base, MANIFEST_GATEWAY_MODELS: value }).litellm.gatewayModels
+
+  it('reads `:no-thinking` after the level — and an entry with none carries no options at all', () => {
+    expect(
+      parse(
+        'ubc-qwen-27b=ubc-ai-gateway/qwen3.8-27b@very-high:no-thinking, ubc-mini=ubc-ai-gateway/m@medium',
+      ),
+    ).toStrictEqual([
+      {
+        name: 'ubc-qwen-27b',
+        setting: 'ubc-ai-gateway/qwen3.8-27b',
+        classification: 'very-high',
+        options: ['no-thinking'],
+      },
+      { name: 'ubc-mini', setting: 'ubc-ai-gateway/m', classification: 'medium' },
+    ])
+  })
+
+  it('the level still follows the LAST @ — a model id may hold an @ and a colon', () => {
+    expect(parse('gw=ubc-ai-gateway/q:8b@2025@confidential:no-thinking')).toStrictEqual([
+      {
+        name: 'gw',
+        setting: 'ubc-ai-gateway/q:8b@2025',
+        classification: 'very-high',
+        options: ['no-thinking'],
+      },
+    ])
+  })
+
+  it('refuses an unknown or empty option, naming the entry, the option and the ones it knows', () => {
+    for (const [entry, option] of [
+      ['gw=ubc-ai-gateway/x@high:vision', 'vision'],
+      ['gw=ubc-ai-gateway/x@high:no-thinking:fast', 'fast'],
+      ['gw=ubc-ai-gateway/x@high:No-Thinking', 'No-Thinking'],
+      ['gw=ubc-ai-gateway/x@high:', ''],
+    ] as const) {
+      let said = 'accepted'
+      try {
+        parse(entry)
+      } catch (e) {
+        said = e instanceof ConfigError ? `${e.code}: ${e.message}` : String(e)
+      }
+      expect(said, entry).toMatch(/^CONFIG_INVALID: .*MANIFEST_GATEWAY_MODELS/)
+      expect(said, entry).toContain(`'${entry}'`)
+      expect(said, entry).toContain(`option '${option}'`)
+      expect(said, entry).toContain('no-thinking')
+    }
+  })
+})
+
 describe('MANIFEST_CAPABLE_MODEL_CLASSIFICATION (S3; U1 plan Task 4)', () => {
   it('is medium when absent or empty, and takes any of the seven names as its level', () => {
     expect(loadConfig({ ...base }).litellm.capableClassification).toBe('medium')

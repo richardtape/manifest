@@ -208,6 +208,11 @@ export interface FakeDeployment {
    * to read, and NEVER listed by `/model/info`: LiteLLM 1.98.0 lists no `api_key` at all, not even masked (`[M3]`).
    */
   apiKey?: string
+  /**
+   * `litellm_params.chat_template_kwargs`, kept from `/model/new` and listed by `/model/info` — as LiteLLM 1.102.0
+   * lists it, before and after a restart (measured 2026-12-21).
+   */
+  chatTemplateKwargs?: unknown
 }
 
 interface FakeKey {
@@ -435,6 +440,7 @@ export function fakeLiteLlm(): FakeLiteLlm {
           api_key?: unknown
           input_cost_per_token?: unknown
           output_cost_per_token?: unknown
+          chat_template_kwargs?: unknown
         }
         const model = String(params.model)
         const live = FAKE_PROVIDERS.has(model.split('/')[0] ?? '')
@@ -453,6 +459,9 @@ export function fakeLiteLlm(): FakeLiteLlm {
             : {}),
           ...(typeof params.api_base === 'string' ? { apiBase: params.api_base } : {}),
           ...(typeof params.api_key === 'string' ? { apiKey: params.api_key } : {}),
+          ...(params.chat_template_kwargs === undefined
+            ? {}
+            : { chatTemplateKwargs: params.chat_template_kwargs }),
         })
         // Measured: an unknown provider's row is SAVED and then refused as not live.
         if (!live) refuse(500)
@@ -552,6 +561,9 @@ export function fakeLiteLlm(): FakeLiteLlm {
             litellm_params: {
               model: d.model,
               ...(d.apiBase === undefined ? {} : { api_base: d.apiBase }),
+              ...(d.chatTemplateKwargs === undefined
+                ? {}
+                : { chat_template_kwargs: d.chatTemplateKwargs }),
               ...(d.dbModel && d.inputCostPerToken !== undefined
                 ? { input_cost_per_token: d.inputCostPerToken }
                 : {}),
@@ -676,9 +688,11 @@ export function fakeLiteLlm(): FakeLiteLlm {
       if (!listed || answering(model) !== undefined) return { status: 200 }
       // The primary cannot answer: the router tries its general fallbacks, in order, and never asks
       // whether the key may call them (measured).
-      for (const name of fallbacks.get('general')!.get(model) ?? []) {
+      // `x-litellm-attempted-fallbacks` counts every one tried, the one that answered included (measured on 1.102.0).
+      for (const [i, name] of (fallbacks.get('general')!.get(model) ?? []).entries()) {
         const d = answering(name)
-        if (d !== undefined) return { status: 200, model: d.model, attemptedFallbacks: 1 }
+        if (d !== undefined)
+          return { status: 200, model: d.model, attemptedFallbacks: i + 1 }
       }
       // Measured at sitting 9a: `500` "Connection error. No fallback model group found".
       return { status: 500 }
@@ -706,6 +720,8 @@ export interface StubProvider {
    * compares and counts.
    */
   authorized(path: string): number
+  /** How many asked the model not to think: `chat_template_kwargs.enable_thinking` was `false` in the body. */
+  thinkingOff(path: string): number
   close(): Promise<void>
 }
 
@@ -754,6 +770,7 @@ export async function startStubProvider(
 ): Promise<StubProvider> {
   const hits = new Map<string, number>()
   const authorized = new Map<string, number>()
+  const thinkingOff = new Map<string, number>()
   const expected = options.bearer === undefined ? undefined : `Bearer ${options.bearer}`
   const timers = new Set<NodeJS.Timeout>()
   const completion = () => ({
@@ -827,9 +844,14 @@ export async function startStubProvider(
     req.on('end', () => {
       let streamed = false
       try {
-        streamed =
-          (JSON.parse(Buffer.concat(chunks).toString('utf8')) as { stream?: unknown })
-            .stream === true
+        const asked = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+          stream?: unknown
+          chat_template_kwargs?: { enable_thinking?: unknown }
+        }
+        streamed = asked.stream === true
+        if (asked.chat_template_kwargs?.enable_thinking === false) {
+          thinkingOff.set(path, (thinkingOff.get(path) ?? 0) + 1)
+        }
       } catch {
         streamed = false
       }
@@ -898,6 +920,7 @@ export async function startStubProvider(
   return {
     hits: (path) => hits.get(path) ?? 0,
     authorized: (path) => authorized.get(path) ?? 0,
+    thinkingOff: (path) => thinkingOff.get(path) ?? 0,
     close: async () => {
       for (const timer of timers) clearTimeout(timer)
       timers.clear()

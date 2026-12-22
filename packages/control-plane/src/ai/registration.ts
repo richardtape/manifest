@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import {
   CLASSIFICATION_RANK,
   canonicalLevel,
@@ -30,6 +31,8 @@ export interface Deployment {
     model?: unknown
     /** The provider's address — a gateway registration names one; a direct one never does (`[M3]`). */
     api_base?: unknown
+    /** What an entry's `no-thinking` registers (`ai/gateway-models.ts`); absent on every other. */
+    chat_template_kwargs?: unknown
     input_cost_per_token?: unknown
     output_cost_per_token?: unknown
   }
@@ -242,7 +245,8 @@ export async function refuseKeeping(
 /**
  * Makes LiteLLM hold exactly `r` under `r.name`, given `ours` — the deployments `r.owns`, as just read from
  * `/model/info` (one read per call: the caller has already made it). `unchanged` when the one owned deployment is
- * already that model at that ADDRESS, at that LEVEL (an earlier name is its level), pinned and priced; otherwise registered, pinned, and
+ * already that model at that ADDRESS, with those template options, at that LEVEL (an earlier name is its level), pinned and
+ * priced; otherwise registered, pinned, and
  * the old ones removed only after. Never a `.catch(() => undefined)`: a gateway that does not answer is THROWN.
  */
 export async function ensureRegistered(
@@ -258,6 +262,10 @@ export async function ensureRegistered(
     ours.length === 1 &&
     modelOf(only!) === r.params.model &&
     apiBaseOf(only!) === r.params.api_base &&
+    isDeepStrictEqual(
+      only!.litellm_params?.chat_template_kwargs ?? undefined,
+      r.params.chat_template_kwargs,
+    ) &&
     // BY LEVEL, never by name (the U1 plan's Task 4, the review's I7): a row registered at an earlier name is its
     // level, so `internal` stored and `medium` asked is unchanged — nothing is re-created for its name.
     canonicalLevel(only!.model_info?.max_classification) === toLevel(r.classification) &&

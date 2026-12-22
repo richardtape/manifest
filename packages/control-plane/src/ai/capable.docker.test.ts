@@ -623,4 +623,62 @@ describeDocker('the capable model against the running LiteLLM (Task 12a)', () =>
       }
     }
   }, 120_000)
+
+  it('a `no-thinking` entry asks the gateway not to think on EVERY call, streamed and not — and dropping only the option registers it again without it (2026-12-21)', async () => {
+    const run = Date.now()
+    const name = `probe-gw-quiet-${run}`
+    const path = '/gw/ok/v1/chat/completions'
+    const stub = await startStubProvider(GW_STUB_PORT, { bearer: 'probe-not-a-key' })
+    const gateway: Gateway = {
+      url: `${GW_STUB}/gw/ok/v1`,
+      keyRef: gatewayKeyRef('MANIFEST_STUB_BEARER'),
+      keyInEnv: true,
+    }
+    const plain = {
+      name,
+      setting: `ubc-ai-gateway/probe-quiet-${run}`,
+      classification: 'very-high' as const,
+    }
+    const quiet = { ...plain, options: ['no-thinking' as const] }
+    const state = async (entry: typeof plain | typeof quiet) =>
+      (await ensureGatewayModels(client, [entry], gateway)).models.map((m) => m.state)
+    const ask = async (extra: Record<string, unknown>) => {
+      const res = await fetch(`${litellmUrl()}/v1/chat/completions`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${litellmMasterKey()}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...extra,
+          model: name,
+          messages: [{ role: 'user', content: 'Answer with the single word ok.' }],
+        }),
+      })
+      expect(res.status, (await res.text()).slice(0, 300)).toBe(200)
+    }
+    try {
+      expect(await state(quiet)).toEqual(['registered'])
+      await ask({})
+      await ask({ stream: true })
+      // A request's own `extra_body` replaces a deployment's whole one — why the option is not registered in it.
+      await ask({ extra_body: { probe: 1 } })
+      expect(stub.hits(path)).toBe(3)
+      expect(stub.thinkingOff(path)).toBe(3)
+      // Read back as sent, so the next boot changes nothing.
+      expect(await state(quiet)).toEqual(['unchanged'])
+
+      expect(await state(plain)).toEqual(['registered'])
+      await ask({})
+      expect(stub.hits(path)).toBe(4)
+      expect(stub.thinkingOff(path)).toBe(3)
+    } finally {
+      try {
+        await ensureGatewayModels(client, [], gateway)
+      } finally {
+        await stub.close()
+      }
+    }
+    expect(await rowsNamed(name)).toBe(0)
+  }, 120_000)
 })

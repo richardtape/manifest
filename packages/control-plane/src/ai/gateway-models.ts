@@ -1,7 +1,8 @@
+import type { GatewayModelOption } from '../config.js'
 import { toLevel, type Classification } from '../spec/index.js'
 import { capableModelAtBoot, type CapableAtBoot } from './capable.js'
 import type { LiteLlmClient } from './client.js'
-import { resolveSetting, type Gateway } from './providers.js'
+import { resolveSetting, type Gateway, type ProviderParams } from './providers.js'
 import {
   ensureRegistered,
   failureOf,
@@ -18,7 +19,7 @@ import {
 /**
  * UBC'S AI GATEWAY'S OWN MODELS IN THE CATALOGUE (§7, §21, §26 as the UBC AI Gateway plan's Spec action 1 amended
  * them; that plan's Task 3 — Rich's Q1, 2026-10-03: *"New names from one setting"*). `MANIFEST_GATEWAY_MODELS` names
- * each as `<name>=ubc-ai-gateway/<model>@<level>`, and every boot makes LiteLLM hold exactly those: each
+ * each as `<name>=ubc-ai-gateway/<model>@<level>[:<option>]`, and every boot makes LiteLLM hold exactly those: each
  * registered through `ensureRegistered` under its own name and U1 level, at the gateway's address with its key
  * by reference (`ai/providers.ts`), and every one the setting no longer lists removed. **D17 then hands each to
  * whoever its level allows**, with no code here (`ai/models.ts`): a `very-high` entry (`confidential`, its alias)
@@ -41,6 +42,12 @@ export interface GatewayModel {
   name: string
   setting: string
   classification: Classification
+  options?: GatewayModelOption[]
+}
+
+/** What each option adds to a registration — every option `config.ts` knows, or this does not compile. */
+const OPTION_PARAMS: Record<GatewayModelOption, Partial<ProviderParams>> = {
+  'no-thinking': { chat_template_kwargs: { enable_thinking: false } },
 }
 
 export interface GatewayModelResult {
@@ -144,7 +151,11 @@ export async function ensureGatewayModels(
             idPrefix: ID_PREFIX,
             settingName: GATEWAY_MODELS_SETTING,
             setting: e.setting,
-            params: resolved.params,
+            params: Object.assign(
+              {},
+              resolved.params,
+              ...(e.options ?? []).map((o) => OPTION_PARAMS[o]),
+            ) as ProviderParams,
             classification: e.classification,
             ...(unpriced === undefined ? {} : { unpriced }),
           },

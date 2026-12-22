@@ -129,9 +129,22 @@ export async function ensureCapableModel(
 
 export interface CapableFallbackResult {
   state: 'set' | 'unchanged' | 'removed' | 'absent' | 'refused'
+  /** The names set, in order and comma-separated — or, `refused`, the setting. */
   fallback?: string
   reason?: string
+  /** One sentence for each name of several that may not answer, and was left out of what was set. */
+  dropped?: string[]
 }
+
+/** The setting's names, in order: comma-separated, and a repeated one counted once. */
+const fallbackNames = (setting: string | undefined): string[] => [
+  ...new Set(
+    (setting ?? '')
+      .split(',')
+      .map((n) => n.trim())
+      .filter((n) => n !== ''),
+  ),
+]
 
 /** LiteLLM's own fallback endpoint for the capable model — only `general` fallbacks are ever set. */
 const FALLBACK_PATH = `/fallback/${CAPABLE_MODEL_NAME}`
@@ -242,6 +255,12 @@ function unfit(
  * A setting that may not answer for it is refused and the working fallback KEPT if it still passes the
  * same check — never one that does not, which is removed, so the call fails rather than leaks. A
  * gateway that does not answer is THROWN.
+ *
+ * **SEVERAL NAMES ARE TRIED IN ORDER** (2026-12-21): `ubc-qwen-27b,default-chat-onprem` asks UBC's hosted model first
+ * and the laptop's only when that fails too. Each name passes the check on its own, and ONE THAT DOES NOT IS DROPPED,
+ * said in its own line, with the rest set. Refusing the whole list was rejected: a gateway model leaves the
+ * catalogue whenever the gateway's key does, and that must never take the laptop's fallback with it. The setting is
+ * refused only when none of its names may answer.
  */
 export async function ensureCapableFallback(
   client: LiteLlmClient,
@@ -252,21 +271,22 @@ export async function ensureCapableFallback(
   const served =
     snapshot.models.some((m) => m.name === CAPABLE_MODEL_NAME) ||
     snapshot.unclassified.includes(CAPABLE_MODEL_NAME)
-  if (setting === undefined || !served) {
+  const names = fallbackNames(setting)
+  if (names.length === 0 || !served) {
     return (await removeFallback(client)) ? { state: 'removed' } : { state: 'absent' }
   }
 
   const current = await currentFallback(client)
-  const refuse = async (why: string): Promise<CapableFallbackResult> => {
+  const refuse = async (named: string): Promise<CapableFallbackResult> => {
     const keep =
       current.length > 0 &&
       current.every((m) => unfit(snapshot, m, classification) === undefined)
     if (!keep && current.length > 0) await removeFallback(client)
     return {
       state: 'refused',
-      fallback: setting,
+      fallback: names.join(','),
       reason:
-        `${CAPABLE_FALLBACK_SETTING} names '${setting}', ${why}.` +
+        `${CAPABLE_FALLBACK_SETTING} names ${named}.` +
         (keep
           ? ` '${current.join("', '")}' is kept as ${CAPABLE_MODEL_NAME}'s fallback until the setting names ` +
             'an entry that may answer for it.'
@@ -274,25 +294,44 @@ export async function ensureCapableFallback(
     }
   }
 
-  const why = unfit(snapshot, setting, classification)
-  if (why !== undefined) return refuse(why)
-  if (current.length === 1 && current[0] === setting) {
-    return { state: 'unchanged', fallback: setting }
+  const checked = names.map((name) => ({
+    name,
+    why: unfit(snapshot, name, classification),
+  }))
+  const fit = checked.filter((c) => c.why === undefined).map((c) => c.name)
+  const unfitNames = checked.filter((c) => c.why !== undefined)
+  if (fit.length === 0) {
+    return refuse(unfitNames.map((c) => `'${c.name}', ${c.why}`).join('; and '))
+  }
+  const answer = {
+    fallback: fit.join(','),
+    ...(unfitNames.length === 0
+      ? {}
+      : {
+          dropped: unfitNames.map(
+            (c) =>
+              `${CAPABLE_FALLBACK_SETTING} names '${c.name}', ${c.why}. It is left out, and ` +
+              `${CAPABLE_MODEL_NAME} falls back to '${fit.join("', then '")}'.`,
+          ),
+        }),
+  }
+  if (current.length === fit.length && fit.every((name, i) => current[i] === name)) {
+    return { state: 'unchanged', ...answer }
   }
   try {
     await client.post('/fallback', {
       model: CAPABLE_MODEL_NAME,
-      fallback_models: [setting],
+      fallback_models: fit,
       fallback_type: 'general',
     })
   } catch (error) {
     if (!answered(error)) throw error
     return refuse(
-      `which LiteLLM would not set as ${CAPABLE_MODEL_NAME}'s fallback (it answered HTTP ${error.status}) — ` +
+      `'${fit.join("', '")}', which LiteLLM would not set as ${CAPABLE_MODEL_NAME}'s fallback (it answered HTTP ${error.status}) — ` +
         '`docker logs manifest-litellm` says why',
     )
   }
-  return { state: 'set', fallback: setting }
+  return { state: 'set', ...answer }
 }
 
 /** What the boot did to the capable model and to its fallback — both on the boot line. */
@@ -340,6 +379,9 @@ export async function capableModelAtBoot(
   try {
     const result = await ensureCapableFallback(client, fallbackSetting, classification)
     if (result.state === 'refused') console.error(`${fell} was refused: ${result.reason}`)
+    for (const dropped of result.dropped ?? []) {
+      console.error(`${fell} was set without one of its names: ${dropped}`)
+    }
     return { capableModel, capableFallback: result.state }
   } catch (error) {
     console.error(

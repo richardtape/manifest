@@ -49,20 +49,47 @@ export class ConfigError extends Error {
  * and nothing else; the level is the setting's own and never defaulted (§7: an unclassified entry is never
  * resolvable) — one of UBC's U1 levels or an earlier name (the U1 plan's Task 4), held as its LEVEL. The setting
  * group is greedy, so it backtracks to the LAST `@` and a model id may hold one (M5).
+ *
+ * **Options follow the level, each after a `:`** (2026-12-21) — after it, because a model id may hold a `:` too. A
+ * new one is a word in `GATEWAY_MODEL_OPTIONS` and what it means where it is read (`ai/gateway-models.ts`).
  */
 const GATEWAY_MODEL_ENTRY =
-  /^([a-z0-9][a-z0-9-]{0,62})=(ubc-ai-gateway\/[^\s,]+)@(low|medium|high|very-high|public|internal|confidential)$/
+  /^([a-z0-9][a-z0-9-]{0,62})=(ubc-ai-gateway\/[^\s,]+)@(low|medium|high|very-high|public|internal|confidential)((?::[^\s,:@]*)*)$/
+
+/** `no-thinking`: the model answers without reasoning first — `ubc-qwen-27b` took 71–94 s with it, 1.6–15 s without. */
+export const GATEWAY_MODEL_OPTIONS = ['no-thinking'] as const
+export type GatewayModelOption = (typeof GATEWAY_MODEL_OPTIONS)[number]
+
+/** One `MANIFEST_GATEWAY_MODELS` entry. `options` is absent when the entry names none. */
+export interface GatewayModelEntry {
+  name: string
+  setting: string
+  classification: Level
+  options?: GatewayModelOption[]
+}
+
+function parseGatewayModelOptions(entry: string, value: string): GatewayModelOption[] {
+  const options = value.split(':').slice(1)
+  for (const option of options) {
+    if (!(GATEWAY_MODEL_OPTIONS as readonly string[]).includes(option)) {
+      throw new ConfigError(
+        'CONFIG_INVALID',
+        `invalid configuration — MANIFEST_GATEWAY_MODELS has '${entry}', whose option '${option}' is not one ` +
+          `this platform knows: ${GATEWAY_MODEL_OPTIONS.join(', ')}`,
+      )
+    }
+  }
+  return [...new Set(options)] as GatewayModelOption[]
+}
 
 /** `ai/capable.ts`'s name: the capable model is its own setting's, never an entry of this one. */
 const CAPABLE_NAME = 'default-chat-large'
 
-function parseGatewayModels(
-  value: string,
-): { name: string; setting: string; classification: Level }[] {
+function parseGatewayModels(value: string): GatewayModelEntry[] {
   const form =
-    "<name>=ubc-ai-gateway/<model>@<level>, comma-separated — a level is low, medium, high or very-high (UBC's U1), " +
-    'or an earlier name'
-  const entries: { name: string; setting: string; classification: Level }[] = []
+    '<name>=ubc-ai-gateway/<model>@<level>[:<option>], comma-separated — a level is low, medium, high or very-high ' +
+    "(UBC's U1), or an earlier name"
+  const entries: GatewayModelEntry[] = []
   for (const entry of value
     .split(',')
     .map((e) => e.trim())
@@ -75,12 +102,14 @@ function parseGatewayModels(
           'every entry names its own classification, and none is assumed',
       )
     }
-    const [, name, setting, classification] = m as unknown as [
+    const [, name, setting, classification, said] = m as unknown as [
       string,
       string,
       string,
       Classification,
+      string,
     ]
+    const options = parseGatewayModelOptions(entry, said)
     if (name === CAPABLE_NAME) {
       throw new ConfigError(
         'CONFIG_INVALID',
@@ -94,7 +123,12 @@ function parseGatewayModels(
         `invalid configuration — MANIFEST_GATEWAY_MODELS names '${name}' twice; each name is one entry`,
       )
     }
-    entries.push({ name, setting, classification: toLevel(classification) })
+    entries.push({
+      name,
+      setting,
+      classification: toLevel(classification),
+      ...(options.length === 0 ? {} : { options }),
+    })
   }
   return entries
 }
@@ -401,7 +435,8 @@ const envSchema = z.object({
    * model's own setting — but ABSENT is the default here, where absent is none there**: RUNBOOK's `set -a;
    * . ./.env` never exports a commented or absent line, so that takes the default, and a line written empty has
    * said *no fallback*. Checked against D17's
-   * catalogue at every boot (`ai/capable.ts`), never here: the catalogue is LiteLLM's.
+   * catalogue at every boot (`ai/capable.ts`), never here: the catalogue is LiteLLM's. **Several, comma-separated, are
+   * tried in that order** (2026-12-21).
    */
   MANIFEST_CAPABLE_MODEL_FALLBACK: z.string().default('default-chat-onprem'),
   /**
@@ -433,7 +468,7 @@ const envSchema = z.object({
   UBC_AI_GATEWAY_API_KEY: z.string().optional(),
   /**
    * UBC'S AI GATEWAY'S OWN MODELS IN THE CATALOGUE (the UBC AI Gateway plan's Task 3; Rich's Q1, 2026-10-03):
-   * `<name>=ubc-ai-gateway/<model>@<level>,…`, each registered at boot under its own name and U1 level (an earlier
+   * `<name>=ubc-ai-gateway/<model>@<level>[:<option>],…`, each registered at boot under its own name and U1 level (an earlier
    * name is its level) and removed when the setting no longer lists it. EMPTY OR UNSET IS NONE. Parsed by `parseGatewayModels`, above.
    */
   MANIFEST_GATEWAY_MODELS: z.string().default(''),
@@ -659,12 +694,12 @@ export interface Config {
     enabled: boolean
     /** `MANIFEST_CAPABLE_MODEL`: what `default-chat-large` is registered as; absent, none is. */
     capableModel?: string
-    /** `MANIFEST_CAPABLE_MODEL_FALLBACK`: the catalogue entry that answers for it; absent, none does. */
+    /** `MANIFEST_CAPABLE_MODEL_FALLBACK`: the catalogue entry, or entries in order, that answer for it; absent, none does. */
     capableFallback?: string
     /** `MANIFEST_CAPABLE_MODEL_CLASSIFICATION`: the level `default-chat-large` is registered at — `medium` unset. */
     capableClassification: Level
     /** `MANIFEST_GATEWAY_MODELS`: the gateway's own models, each under its own name and LEVEL. */
-    gatewayModels: { name: string; setting: string; classification: Level }[]
+    gatewayModels: GatewayModelEntry[]
   }
   /**
    * An agent session's bounds (Decision 22): a person's month, one session's cap, where its key is

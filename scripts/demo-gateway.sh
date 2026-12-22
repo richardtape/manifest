@@ -263,8 +263,8 @@ node -e '
   // The level MANIFEST_CAPABLE_MODEL_CLASSIFICATION names, `medium` unset — what the control plane registered it at.
   if (capable[0]) atGateway(capable[0], (capable[0].litellm_params?.model ?? "").replace(/^openai\//, ""), canon(capableLevel || "medium"))
   const entries = setting.split(",").map((e) => e.trim()).filter(Boolean).map((e) => {
-    const m = /^([^=]+)=ubc-ai-gateway\/(.+)@([a-z-]+)$/.exec(e)
-    return m ? { name: m[1], model: m[2], classification: m[3] } : { name: e, model: "", classification: "" }
+    const m = /^([^=]+)=ubc-ai-gateway\/(.+)@([a-z-]+)((?::[a-z-]+)*)$/.exec(e)
+    return m ? { name: m[1], model: m[2], classification: m[3], options: m[4].split(":").slice(1) } : { name: e, model: "", classification: "", options: [] }
   })
   ok(`MANIFEST_GATEWAY_MODELS names at least one model (${entries.map((e) => e.name).join(", ") || "none"})`, entries.length > 0)
   for (const e of entries) {
@@ -273,6 +273,8 @@ node -e '
       found.length === 1 && String(found[0]?.model_info?.id ?? "").startsWith("manifest-gateway-"),
       JSON.stringify(found.map((d) => d.model_info?.id)))
     if (found[0]) atGateway(found[0], e.model, e.classification)
+    const quiet = found[0]?.litellm_params?.chat_template_kwargs?.enable_thinking === false
+    ok(`${e.name}: thinking ${quiet ? "off" : "as the model has it"}, as its entry says`, quiet === e.options.includes("no-thinking"))
   }
   const stale = data.filter((d) => String(d.model_info?.id ?? "").startsWith("manifest-gateway-") && !entries.some((e) => e.name === d.model_name))
   ok("no gateway registration the setting does not name", stale.length === 0, stale.map((d) => d.model_name).join(", "))

@@ -741,6 +741,129 @@ describe('the capable model’s fallback (the front-end enablement plan’s Task
   })
 })
 
+describe('the capable model’s fallbacks, several and in order (2026-12-21)', () => {
+  const HOSTED = 'ubc-qwen-27b'
+  const withHosted = async (): Promise<FakeLiteLlm> => {
+    const lite = await withCapable()
+    await entry(lite, HOSTED, { max_classification: 'very-high' })
+    return lite
+  }
+
+  it('sets every name the setting lists, in its order, in ONE /fallback — and the next boot changes nothing', async () => {
+    const lite = await withHosted()
+    const setting = ` ${HOSTED} , ${FALLBACK},`
+    expect(await ensureCapableFallback(lite, setting, 'medium')).toEqual({
+      state: 'set',
+      fallback: `${HOSTED},${FALLBACK}`,
+    })
+    expect(fallbackOf(lite)).toEqual([HOSTED, FALLBACK])
+    const before = lite.calls.length
+    expect(await ensureCapableFallback(lite, setting, 'medium')).toEqual({
+      state: 'unchanged',
+      fallback: `${HOSTED},${FALLBACK}`,
+    })
+    expect(lite.calls.slice(before).every((c) => c.method === 'GET')).toBe(true)
+  })
+
+  it('the ORDER is the setting’s: the same names the other way round are set again', async () => {
+    const lite = await withHosted()
+    await ensureCapableFallback(lite, `${HOSTED},${FALLBACK}`, 'medium')
+    expect(
+      (await ensureCapableFallback(lite, `${FALLBACK},${HOSTED}`, 'medium')).state,
+    ).toBe('set')
+    expect(fallbackOf(lite)).toEqual([FALLBACK, HOSTED])
+  })
+
+  it('each answers in turn: the hosted one first, the laptop’s when it cannot', async () => {
+    const lite = await withHosted()
+    await ensureCapableFallback(lite, `${HOSTED},${FALLBACK}`, 'medium')
+    await lite.post('/user/new', { user_id: 'mf-person-u', max_budget: 1 })
+    const { key } = await lite.post<{ key: string }>('/key/generate', {
+      user_id: 'mf-person-u',
+      key_alias: 'mf-agent-a',
+      models: [CAPABLE_MODEL_NAME],
+      duration: '600s',
+      max_budget: 0.5,
+    })
+    lite.unreachable(CAPABLE_MODEL_NAME)
+    expect(lite.use(key, CAPABLE_MODEL_NAME)).toMatchObject({ attemptedFallbacks: 1 })
+    lite.unreachable(HOSTED)
+    expect(lite.use(key, CAPABLE_MODEL_NAME)).toEqual({
+      status: 200,
+      model: 'ollama_chat/qwen3.8:27b',
+      attemptedFallbacks: 2,
+    })
+  })
+
+  it('drops the ONE that may not answer, naming it, and keeps the rest — a missing gateway never removes the laptop’s', async () => {
+    const lite = await withCapable()
+    await entry(lite, 'probe-public-chat', { max_classification: 'public' })
+    await entry(lite, 'probe-unclassified', {})
+    for (const [name, why] of [
+      [HOSTED, 'not in the model catalogue'],
+      ['probe-public-chat', "below 'medium'"],
+      ['probe-unclassified', 'no valid max_classification'],
+      ['default-embed', 'an embedding model'],
+      [CAPABLE_MODEL_NAME, 'cannot fall back to itself'],
+    ] as const) {
+      const result = await ensureCapableFallback(lite, `${name},${FALLBACK}`, 'medium')
+      expect(['set', 'unchanged'], name).toContain(result.state)
+      expect(result.fallback, name).toBe(FALLBACK)
+      expect(result.dropped, name).toHaveLength(1)
+      expect(result.dropped![0], name).toContain(FALLBACK_SETTING)
+      expect(result.dropped![0], name).toContain(`'${name}'`)
+      expect(result.dropped![0], name).toContain(why)
+      expect(fallbackOf(lite), name).toEqual([FALLBACK])
+    }
+  })
+
+  it('takes a name out of the gateway’s list once it leaves the catalogue', async () => {
+    const lite = await withHosted()
+    await ensureCapableFallback(lite, `${HOSTED},${FALLBACK}`, 'medium')
+    await lite.post('/model/delete', { id: `probe-${HOSTED}` })
+    expect(
+      (await ensureCapableFallback(lite, `${HOSTED},${FALLBACK}`, 'medium')).state,
+    ).toBe('set')
+    expect(fallbackOf(lite)).toEqual([FALLBACK])
+  })
+
+  it('refuses the setting when NONE of its names may answer, naming every one', async () => {
+    const lite = await withCapable()
+    const result = await ensureCapableFallback(lite, `${HOSTED},default-embed`, 'medium')
+    expect(result.state).toBe('refused')
+    expect(result.reason).toContain(`'${HOSTED}'`)
+    expect(result.reason).toContain("'default-embed'")
+    expect(result.reason).toContain('has no fallback meanwhile')
+    expect(fallbackOf(lite)).toBeUndefined()
+  })
+
+  it('at boot, a dropped name is ONE operator line and the rest are set', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const lite = fakeLiteLlm()
+      expect(
+        await capableModelAtBoot(
+          lite,
+          SETTING,
+          `${HOSTED},${FALLBACK}`,
+          undefined,
+          'medium',
+        ),
+      ).toEqual({ capableModel: 'registered', capableFallback: 'set' })
+      expect(fallbackOf(lite)).toEqual([FALLBACK])
+      const written = spy.mock.calls.map((c) => String(c[0]))
+      expect(written).toHaveLength(1)
+      expect(written[0]).toMatch(
+        /^\[boot\] the capable model's fallback \(MANIFEST_CAPABLE_MODEL_FALLBACK\)/,
+      )
+      expect(written[0]).toContain(`'${HOSTED}'`)
+      expect(written[0]).toContain(`'${FALLBACK}'`)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
 describe('the capable model and its fallback at boot — never fatal, never silent', () => {
   afterEach(() => {
     vi.restoreAllMocks()

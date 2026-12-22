@@ -56,6 +56,13 @@ export interface ProviderParams {
   api_key?: string
   timeout?: number
   num_retries?: number
+  /**
+   * Handed to the model's own chat template on every call. **Top-level, not inside `extra_body`** (measured on LiteLLM
+   * 1.102.0, 2026-12-21, `drop_params: true`): both reach the provider, streamed and not, and both survive a restart —
+   * but a request that carries an `extra_body` of its own replaced the deployment's whole one, and this stayed. A
+   * request naming `chat_template_kwargs` itself still wins over either.
+   */
+  chat_template_kwargs?: Record<string, unknown>
 }
 
 /**

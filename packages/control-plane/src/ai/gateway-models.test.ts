@@ -192,6 +192,51 @@ describe('UBC’s AI Gateway’s own models (the UBC AI Gateway plan’s Task 3)
   })
 })
 
+describe('an entry’s options (2026-12-21)', () => {
+  const THINKS: GatewayModel = {
+    name: 'ubc-qwen-27b',
+    setting: 'ubc-ai-gateway/qwen3.8-27b',
+    classification: 'very-high',
+  }
+  const QUIET: GatewayModel = { ...THINKS, options: ['no-thinking'] }
+  const held = (lite: FakeLiteLlm) => {
+    const made = gatewayDeployments(lite)
+    expect(made).toHaveLength(1)
+    return made[0]!
+  }
+
+  it('`no-thinking` registers chat_template_kwargs on the deployment, pinned beside its price — and is unchanged at the next boot', async () => {
+    const lite = fakeLiteLlm()
+    lite.price('openai/qwen3.8-27b', 2e-7)
+    await ensureGatewayModels(lite, [QUIET], GW)
+    expect(held(lite).chatTemplateKwargs).toEqual({ enable_thinking: false })
+    expect(held(lite).inputCostPerToken).toBe(2e-7)
+    const again = await ensureGatewayModels(lite, [QUIET], GW)
+    expect(again.models.map((m) => m.state)).toEqual(['unchanged'])
+  })
+
+  it('an entry with no option sends nothing of the kind', async () => {
+    const lite = fakeLiteLlm()
+    await ensureGatewayModels(lite, [THINKS], GW)
+    expect(held(lite).chatTemplateKwargs).toBeUndefined()
+    const sent = lite.calls.filter((c) => c.path === '/model/new')
+    expect(JSON.stringify(sent)).not.toContain('chat_template_kwargs')
+  })
+
+  it('changing ONLY the option registers the entry again — added, then taken away', async () => {
+    const lite = fakeLiteLlm()
+    await ensureGatewayModels(lite, [THINKS], GW)
+    const first = held(lite).id
+    const added = await ensureGatewayModels(lite, [QUIET], GW)
+    expect(added.models.map((m) => m.state)).toEqual(['registered'])
+    expect(held(lite).id).not.toBe(first)
+    expect(held(lite).chatTemplateKwargs).toEqual({ enable_thinking: false })
+    const taken = await ensureGatewayModels(lite, [THINKS], GW)
+    expect(taken.models.map((m) => m.state)).toEqual(['registered'])
+    expect(held(lite).chatTemplateKwargs).toBeUndefined()
+  })
+})
+
 describe('UBC’s AI Gateway’s own models at boot — never fatal, never silent (Task 3)', () => {
   afterEach(() => {
     vi.restoreAllMocks()
