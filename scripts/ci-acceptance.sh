@@ -386,8 +386,9 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # `packages/kits/live/live.mongo.test.ts` is not among them: the docker tier runs it, on a MongoDB it starts.
 # 4466 -> 4476 and 263 -> 265 (the same day, the same branch): a build that cannot start (`runtime/docker/builder-spawn.test.ts`,
 # github-fake's `git-http-no-start.test.ts`) and one more in `packages/kits`. RUN: 3581 in the unit tier, 895 in the other two.
-EXPECT_TESTS=4476
-EXPECT_FILES=265
+# 4476 -> 4492 and 265 -> 266 (2026-12-23, the same branch): `packages/kits/github-package.test.ts` (16).
+EXPECT_TESTS=4492
+EXPECT_FILES=266
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.
 # EXPECT_DOCTOR 22 -> 23 (2026-10-15, the load rehearsal plan's sitting 2, Task 2): the load generator's image,
@@ -404,7 +405,8 @@ EXPECT_DOCTOR=26
 # .env holds, by fingerprint, a verdict only (its Decision 4). Measured: 67 checks, 0 failed, 0 warnings — `matches`.
 # EXPECT_VERIFY 67 -> 69 (2026-11-24/25, the same session): the running edge publishes the three ports the relays forward
 # to, and Postgres and this machine's Node agree on Vancouver's clock (tzdata). Measured: 69 checks, 0 failed, 0 warnings.
-EXPECT_VERIFY=69
+# EXPECT_VERIFY 69 -> 70 (2026-12-23, the better-apps branch): the package mirror takes a package from nobody.
+EXPECT_VERIFY=70
 
 STEPS=""
 FAILED=0

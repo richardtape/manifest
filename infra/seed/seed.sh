@@ -42,6 +42,13 @@ echo "4a/6 building the load generator (vegeta, from its checksummed release)"
 # rebuild is offline. It exits non-zero rather than warning: no generator, no load rehearsal.
 bash infra/seed/build-vegeta.sh
 
+# BEFORE THE WARMING BELOW, whose lockfiles may name one: the packages that come from an approved GitHub
+# repository and not from npm (infra/verdaccio/from-github.json), each checked against the hash written
+# down for it. One the mirror holds already is not downloaded. It stops the seed when it fails: npm would
+# otherwise say only that there is no such package.
+echo "4a/6 the packages from approved GitHub repositories"
+node scripts/github-package.mjs sync
+
 echo "4b/6 warming the package mirror from the blueprint and fixture lockfiles"
 # What makes an offline `npm install` possible. Every dependency closure is
 # fetched once, through Verdaccio, so its TARBALLS are cached in its storage.

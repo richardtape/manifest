@@ -5,19 +5,34 @@ storage: /verdaccio/storage
 auth:
   htpasswd:
     file: /verdaccio/storage/htpasswd
-    max_users: -1          # local only; the platform is not multi-tenant here
+    max_users: -1          # nobody signs up: the one user is the script's, below
 uplinks:
   npmjs:
     url: https://registry.npmjs.org/
     cache: true            # cache: true IS the offline story
     timeout: 30s
+# NOBODY PUBLISHES HERE BUT scripts/github-package.mjs. `manifest-packages` is a user with no standing
+# password: the script makes a random one, uses it for seconds, and puts another in its place that nobody
+# has ever seen. Before this, anything that could reach the mirror could add a package to it, or a new
+# version of one, and every build trusts what is here. Reading, and fetching from npm on request, need no
+# password.
 packages:
+  # FROM GITHUB (infra/verdaccio/from-github.json): one rule for each package on that list, before the
+  # rules for every name, and with NO `proxy`: npm is never asked for it, so whoever takes the same name
+  # there is never installed in its place. packages/kits/github-package.test.ts holds the two alike.
+  # Once the package is on npm for good, take it off the list and take its rule out.
+  'ubc-web-components':
+    access: $all
+    publish: manifest-packages
+    unpublish: manifest-packages
   '@*/*':
     access: $all
-    publish: $all
+    publish: manifest-packages
+    unpublish: manifest-packages
     proxy: npmjs
   '**':
     access: $all
-    publish: $all
+    publish: manifest-packages
+    unpublish: manifest-packages
     proxy: npmjs
 log: { type: stdout, format: pretty, level: warn }

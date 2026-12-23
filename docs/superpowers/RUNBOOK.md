@@ -1941,6 +1941,39 @@ edited. Its controls and their predictions are in the script's header; what each
 **A green run leaves** the two projects (the high one's privacy assessment drafted, for a person to read in the console's
 *Records*), and a `mf-person-` user at LiteLLM holding two ended sessions' keys.
 
+## A package from GitHub, and who may add to the mirror
+
+A build can reach the npm mirror and nothing else, so a package that is on GitHub and not on npm goes into the
+mirror first. Only the repositories Rich has approved can supply one, each a single package:
+`infra/verdaccio/from-github.json`.
+
+```bash
+node scripts/github-package.mjs add richardtape/ubc-web-components 0.1.0-rc.1
+#   ubc-web-components@0.1.0-rc.1 is in the mirror, from richardtape/ubc-web-components: sha512-…
+#   Its hash is written in …/from-github.json: commit it.
+```
+
+It takes one file of the release, `<package>-<version>.tgz` under the tag `v<version>`, and checks that it is the package and
+the version asked for, that it runs nothing as it installs, and, once a version's hash is written down, that the file has
+not changed since. `make seed` puts back every version written down, so another machine gets the same bytes.
+
+**Apps install it as any other package.** Their lockfile names `registry.npmjs.org`, and the build asks the mirror. If the
+same file is published to npm later, nothing in the app changes.
+
+**To approve another repository:** add it to that file, and a rule for its package to `infra/verdaccio/config.yaml`, beside
+the one that is there, with no `proxy`. `packages/kits/github-package.test.ts` holds the two alike. Then
+`docker restart manifest-verdaccio`, which reads the settings again.
+
+**When the package is on npm for good:** take it out of both files, and restart the mirror.
+
+**Nobody else can add to the mirror**, and `make verify` says so. Every package on npm is still there on request, with no
+list and no password: the mirror fetches it the first time it is asked for. The scan runs on every build whatever a
+package's road was. It knows packages by their names on npm, so it checks what a GitHub one brings with it, and not the
+package itself: that is what approving a repository is for.
+
+**If it says the mirror still takes the password,** run `docker restart manifest-verdaccio`. The password was random, and
+was never written anywhere but as a hash in the mirror's own volume.
+
 ## Running the test tiers gently
 
 *Added by the gentler test tiers plan's sitting 2, 2026-10-14 (Task 5). Rich's yes to all four, 2026-10-14 (`abdd01e`).*
