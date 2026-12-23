@@ -558,6 +558,18 @@ it.each([
   LIMIT,
 )
 
+it(
+  'opens the proof-app starter on a route a builder can change, as the skeleton does',
+  async () => {
+    const ask = await boot({ ...cwl(), ...PROOF }, proofApp)
+    expect((await ask('/')).body).toContain('<title>Manifest proof app</title>')
+    expect((await ask('/app.js')).status).toBe(200)
+    // No folder's own page: only the route answers for the front page.
+    expect((await ask('//')).status).toBe(404)
+  },
+  LIMIT,
+)
+
 it('parses the live guide’s page code as a module', async () => {
   const page = (await guideOf(LIVE))[2]!
   expect(page).toContain("from '/live.js'")

@@ -344,12 +344,15 @@ app.post('/api/ask', signedIn, async (req, res) => {
   res.json(reply)
 })
 
-// The human-facing page. Static, and LAST, so no API path can be shadowed by a
-// file that happens to share its name. The directory is resolved from this
-// module rather than from the process's working directory: `express.static`
-// takes a CWD-relative path, and a container started from anywhere but /app
-// would serve nothing and report no error.
-app.use(express.static(join(dirname(fileURLToPath(import.meta.url)), 'public')))
+// The human-facing page. After every route, so that no API path can be shadowed by a file that happens to
+// share its name. The directory is resolved from this module rather than from the process's working
+// directory: a container started from anywhere but /app would serve nothing and report no error.
+//
+// To put another front page in its place, change this route: a second one for `/` is never reached. And
+// `public/` is for everybody, whatever guard a route has (agents/AGENTS.md, *Never guard a file in public/*).
+const pub = join(dirname(fileURLToPath(import.meta.url)), 'public')
+app.get('/', (_req, res) => res.sendFile('index.html', { root: pub }))
+app.use(express.static(pub, { index: false }))
 
 // And after even that, the error handler: Express runs one only for what was mounted before it.
 app.use(errorHandler)

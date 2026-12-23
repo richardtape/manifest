@@ -93,8 +93,8 @@ app.get('/results', signin.requireStaff, (_req, res) =>
 ```
 
 The same for data: a route with its guard sends it. Never put a guard on the address of a file
-in `public/`. In the skeleton's `server.js` the front page is the route for `/`: change that
-one, since a second is never reached.
+in `public/`. In `server.js` the front page is the route for `/`: change that one, since a
+second is never reached.
 
 ### Several copies of your app answer its requests
 
