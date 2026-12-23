@@ -2003,6 +2003,13 @@ describe('who may run D21’s rehearsal (§13, D24)', () => {
         expect(await ctx.deps.driver.servingInstances(production.hostname)).toEqual([
           left.handle,
         ])
+        const waits: number[] = []
+        const { driver } = ctx.deps
+        const retire = driver.retireInstance.bind(driver)
+        driver.retireInstance = (id, opts) => {
+          waits.push(opts.drainMs)
+          return retire(id, opts)
+        }
         const boot = () =>
           recoverAtBoot({
             db: ctx.deps.db,
@@ -2044,6 +2051,7 @@ describe('who may run D21’s rehearsal (§13, D24)', () => {
           takenDown: [production.hostname],
           failed: [],
         })
+        expect(waits, 'nobody is kept at a name that is taken down').toEqual([5_000])
         expect(await ctx.deps.driver.servingInstances(production.hostname)).toEqual([])
         expect(await productionRoutes(ctx)).toEqual([])
         expect(

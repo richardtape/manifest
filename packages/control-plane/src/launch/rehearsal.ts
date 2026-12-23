@@ -18,6 +18,7 @@ import { listenerFor } from '../routing/index.js'
 import {
   deployRelease,
   retireInstanceRow,
+  switchOffDrainMs,
   type DeployDeps,
   type Instance,
 } from '../releases/index.js'
@@ -531,7 +532,7 @@ async function takeDown(
           ai: deps.deploy.ai,
           appSecrets: deps.deploy.appSecrets,
           bus: deps.deploy.bus,
-          drainMs: deps.config.drainTimeoutMs,
+          drainMs: switchOffDrainMs(deps.config.drainTimeoutMs),
         },
         {
           environment: production,

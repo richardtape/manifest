@@ -29,6 +29,18 @@ export interface RetirerDeps {
   drainMs: number
 }
 
+/**
+ * How long a retire waits when the NAME is being switched off or taken down, rather than given to a
+ * successor: a few seconds for the answers under way, and no more. Nobody is to be kept there, an open
+ * event stream is a request in flight for as long as its page is open, and the caller holds the
+ * environment's lock while it retires each instance in turn. A redeploy's drain is
+ * `RetirerDeps.drainMs` whole: it runs in the background, outside the lock.
+ *
+ * Never longer than the bound every retire has. Its callers: `releases/lifecycle.ts` (an archive, and
+ * so a delete) and `launch/rehearsal.ts` (a rehearsal's take-down).
+ */
+export const switchOffDrainMs = (drainMs: number): number => Math.min(drainMs, 5_000)
+
 export interface RetireOutcome {
   /** Driver handles that were drained, removed and had their keys revoked. */
   retired: string[]

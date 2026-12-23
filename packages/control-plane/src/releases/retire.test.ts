@@ -27,7 +27,12 @@ import {
 import { createFakeDriver, type Driver, type FakeDriver } from '../runtime/index.js'
 import type { AiKeyService } from '../ai/index.js'
 import type { AppSecretResolver } from '../secrets/index.js'
-import { createRetirer, retireEnvironment, type RetirerDeps } from './retire.js'
+import {
+  createRetirer,
+  retireEnvironment,
+  switchOffDrainMs,
+  type RetirerDeps,
+} from './retire.js'
 import { testAudience, testReservedLabels } from '../projects/testing.js'
 
 beforeAll(resetDatabase)
@@ -720,4 +725,9 @@ describe('createRetirer (P4c Task 7)', () => {
       expect(overlapped).toBe(true)
     })
   })
+})
+
+it('a switch-off waits 5 s at most for each instance, and never longer than every retire may', () => {
+  expect(switchOffDrainMs(120_000)).toBe(5_000)
+  expect(switchOffDrainMs(200)).toBe(200)
 })

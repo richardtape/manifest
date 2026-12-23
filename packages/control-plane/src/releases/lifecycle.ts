@@ -41,7 +41,7 @@ import {
   revokeTokensOf,
 } from '../tokens/index.js'
 import type { ResolvedConfigSet } from './release.js'
-import { retireInstanceRow } from './retire.js'
+import { retireInstanceRow, switchOffDrainMs } from './retire.js'
 
 /**
  * §11's *Ending an app* — archive and restore (Spec action 3, applied 2026-09-27; the front-end
@@ -66,7 +66,7 @@ export interface LifecycleDeps {
   /** Revokes a retired instance's app key, and the environment's pre-P4c one. */
   ai: AiKeyService
   appSecrets: AppSecretResolver
-  /** §11's drain bound, as every retire has it. */
+  /** §11's drain bound, as every retire has it. A switch-off waits less (`switchOffDrainMs`). */
   drainMs: number
 }
 
@@ -153,6 +153,7 @@ const STEP: Record<TeardownStep, (t: Teardown) => Promise<unknown>> = {
    * driver holds for the name with no row (a crashed boot's, a truncated database's) goes too.
    */
   'retire-instances': async (t) => {
+    const deps = { ...t.deps, drainMs: switchOffDrainMs(t.deps.drainMs) }
     for (const environment of t.environments) {
       await withEnvironmentLock(environment.id, async () => {
         const rows = await t.deps.db
@@ -195,7 +196,7 @@ const STEP: Record<TeardownStep, (t: Teardown) => Promise<unknown>> = {
               .where(eq(instances.id, row.id))
             continue
           }
-          await retireInstanceRow(t.deps, {
+          await retireInstanceRow(deps, {
             environment,
             handle: row.handle,
             row,
@@ -206,7 +207,7 @@ const STEP: Record<TeardownStep, (t: Teardown) => Promise<unknown>> = {
         const known = new Set(rows.map((row) => row.handle))
         for (const handle of await t.deps.driver.listInstances(environment.hostname)) {
           if (known.has(handle)) continue
-          await retireInstanceRow(t.deps, {
+          await retireInstanceRow(deps, {
             environment,
             handle,
             row: undefined,

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   agentSessions,
   delegatedTokens,
@@ -346,6 +346,40 @@ describe('archive and restore (§11, Task 11)', () => {
           tokenId: null,
         })
         expect(archived[0]!.humanMessage).not.toContain('bio_prof')
+      })
+    },
+    scaled(30_000),
+  )
+
+  it(
+    'waits a few seconds at most for each instance it switches off',
+    async () => {
+      await withLifecycleServer(async (ctx) => {
+        const driver = ctx.deps.driver as FakeDriver
+        const ensure = vi.spyOn(driver, 'ensureInstances')
+        const deployed = await deployWithDatabase(ctx)
+        // The deploy's own pass first, or it would retire the next one.
+        await ctx.deps.retirer.idle()
+        // One with no row, which the driver alone knows of, is retired by the same rule.
+        const [spec] = ensure.mock.calls.at(-1)![0]
+        const [orphan] = await driver.ensureInstances([
+          { ...spec!, instanceId: 'orphan', name: 'orphan' },
+        ])
+        await driver.restoreRoute([deployed.handle])
+        const waits = new Map<string, number>()
+        const retire = driver.retireInstance.bind(driver)
+        driver.retireInstance = (id, opts) => {
+          waits.set(id, opts.drainMs)
+          return retire(id, opts)
+        }
+        expect(ctx.deps.config.drainTimeoutMs, 'a redeploy’s').toBe(120_000)
+        expect((await archive(ctx, ctx.ownerSteppedUp)).statusCode).toBe(200)
+        expect(waits).toEqual(
+          new Map([
+            [deployed.handle, 5_000],
+            [orphan!.id, 5_000],
+          ]),
+        )
       })
     },
     scaled(30_000),
