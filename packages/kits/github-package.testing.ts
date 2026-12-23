@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { gzipSync } from 'node:zlib'
@@ -82,16 +82,23 @@ afterEach(async () => {
   await rm(folder, { recursive: true, force: true })
 })
 
-/** A tarball as `npm pack` lays one out. */
-export async function packed(packageJson: Record<string, unknown>): Promise<Buffer> {
+/** A tarball, made by `npm pack` itself. A `private` package too: `npm pack` takes one. */
+export async function packed(
+  packageJson: Record<string, unknown>,
+  files: Record<string, string> = {},
+): Promise<Buffer> {
   const made = await mkdtemp(join(folder, 'pack-'))
-  await mkdir(join(made, 'package'))
-  await writeFile(join(made, 'package/package.json'), JSON.stringify(packageJson))
-  // Without macOS's own `._` files, which `npm pack` never puts in one.
-  await run('tar', ['-czf', join(made, 'out.tgz'), '-C', made, 'package'], {
-    env: { ...process.env, COPYFILE_DISABLE: '1' },
+  await writeFile(join(made, 'package.json'), JSON.stringify(packageJson))
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(made, path)), { recursive: true })
+    await writeFile(join(made, path), content, {
+      mode: path.endsWith('.sh') ? 0o755 : 0o644,
+    })
+  }
+  const { stdout } = await run('npm', ['pack', '--silent', '--ignore-scripts'], {
+    cwd: made,
   })
-  return readFile(join(made, 'out.tgz'))
+  return readFile(join(made, stdout.trim()))
 }
 export const assetOf = (version: string, repo = REPO, name = 'a-package') =>
   `/${repo}/releases/download/v${version}/${name}-${version}.tgz`
@@ -122,25 +129,35 @@ export const listed = async () =>
     REPO
   ]!.versions
 
-/** A tarball written by hand, entry by entry: what `tar` would never make. */
-export function byHand(
-  entries: { path: string; content?: string; type?: string }[],
-  end = Buffer.alloc(1024),
-) {
-  const blocks = entries.flatMap(({ path, content = '', type = '0' }) => {
-    const header = Buffer.alloc(512)
-    header.write(path, 0)
-    header.write('0000644\0', 100)
-    header.write(`${content.length.toString(8).padStart(11, '0')}\0`, 124)
-    header.write('00000000000\0', 136)
-    header.write('        ', 148)
-    header.write(type, 156)
-    header.write('ustar\0' + '00', 257, 'latin1')
-    const sum = header.reduce((total, byte) => total + byte, 0)
-    header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148)
-    const body = Buffer.alloc(Math.ceil(content.length / 512) * 512)
-    body.write(content)
-    return [header, body]
-  })
-  return gzipSync(Buffer.concat([...blocks, end]))
+export interface Entry {
+  path: string
+  content?: string
+  /** Bytes put over the header npm would write, by their place; its checksum is made good after, but for `sum`. */
+  over?: Record<number, string>
+  sum?: string
+}
+
+/** A tarball written by hand: each file as `npm pack` writes it, and then tampered with. */
+export function byHand(entries: Entry[], end = Buffer.alloc(1024)) {
+  return gzipSync(Buffer.concat([...entries.flatMap(entryOf), end]))
+}
+
+export function entryOf({ path, content = '', over = {}, sum }: Entry): Buffer[] {
+  const header = Buffer.alloc(512)
+  const put = (at: number, text: string) => header.write(text, at, 'latin1')
+  put(0, path)
+  put(100, '000644 \0')
+  put(124, `${content.length.toString(8).padStart(10, '0')} \0`)
+  put(136, '3560116604 \0')
+  put(156, '0')
+  put(257, 'ustar\0' + '00')
+  put(329, '000000 \0')
+  put(337, '000000 \0')
+  for (const [at, text] of Object.entries(over)) put(Number(at), text)
+  put(148, '        ')
+  const total = header.reduce((all, byte) => all + byte, 0)
+  put(148, sum ?? `${total.toString(8).padStart(6, '0')} \0`)
+  const body = Buffer.alloc(Math.ceil(content.length / 512) * 512)
+  body.write(content, 'latin1')
+  return [header, body]
 }

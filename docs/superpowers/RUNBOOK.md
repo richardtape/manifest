@@ -1954,8 +1954,8 @@ node scripts/github-package.mjs add richardtape/ubc-web-components 0.1.0-rc.1
 ```
 
 It takes one file of the release, `<package>-<version>.tgz` under the tag `v<version>`, from where GitHub keeps such files and
-from nowhere else. It checks that it is the package and the version asked for; that npm could not read it another way
-(only plain files under `package/`, each once); that it has nothing npm would run as it installs, and no packages of its own
+from nowhere else. It checks that it is the package and the version asked for; that it is laid out byte for byte as `npm pack`
+lays one out, so that npm cannot read it another way (make it with `npm pack`, and keep every path under 92 characters); that it has nothing npm would run as it installs, and no packages of its own
 inside; and, once a version's hash is written down, that the file has not changed since. `make seed` puts back every version
 written down, so another machine gets the same bytes.
 

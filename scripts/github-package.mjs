@@ -144,8 +144,15 @@ function isLatest(version, held) {
 const basic = (password) =>
   `Basic ${Buffer.from(`${USER}:${password}`).toString('base64')}`
 
-/** Written on standard input, so the hash is in no process list. */
+/** One write at a time, in the order asked for: the last is the one that stays. */
+let writing = Promise.resolve()
 function writePasswords(password) {
+  writing = writing.catch(() => undefined).then(() => writeNow(password))
+  return writing
+}
+
+/** Written on standard input, so the hash is in no process list. */
+function writeNow(password) {
   const hash = createHash('sha1').update(password).digest('base64')
   return new Promise((done, failed) => {
     const child = spawn(
@@ -180,33 +187,39 @@ async function until(password, taken) {
   )
 }
 
-/** A password nobody has, in place of the one in use. */
+/** A password nobody has, in place of whatever is there. */
+const lock = () => writePasswords(randomBytes(24).toString('hex'))
+
+/** After it, `password` is taken no more. */
 async function close(password) {
   try {
-    await writePasswords(randomBytes(24).toString('hex'))
+    await lock()
     await until(password, false)
   } catch (error) {
     // Said, and not thrown: what went wrong before it would be lost.
     process.exitCode = 1
     console.error(
-      `THE WAY INTO THE MIRROR MAY STILL BE OPEN, to a password that ends with this command: ${error.message}. Run this again; it closes it first.`,
+      `THE WAY INTO THE MIRROR MAY STILL BE OPEN, to a password that ends with this command: ${error.message}. Run it again: it closes it before anything else.`,
     )
   }
 }
 
-/** `publish`, with the way in open for as long as it takes; closed too on Ctrl-C. */
+/** `publish`, with the way in open for as long as it takes; closed too on Ctrl-C, however often. */
 async function withTheWayIn(publish) {
   if (env.GITHUB_PACKAGE_PASSWORD) return publish(env.GITHUB_PACKAGE_PASSWORD)
   const password = randomBytes(24).toString('hex')
-  const stopped = () => void close(password).then(() => process.exit(130))
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, stopped)
+  let closing
+  const closed = () => (closing ??= close(password))
+  const stopped = () => void closed().then(() => process.exit(130))
+  const signals = ['SIGINT', 'SIGTERM']
+  for (const signal of signals) process.on(signal, stopped)
   try {
     await writePasswords(password)
     await until(password, true)
     return await publish(password)
   } finally {
-    await close(password)
-    for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, stopped)
+    await closed()
+    for (const signal of signals) process.off(signal, stopped)
   }
 }
 
@@ -282,14 +295,17 @@ async function main([command, ...rest]) {
       refuse(
         `${name} has a scope, and only a plain name can come from GitHub: npm names such a file another way, and the mirror's rule for every scope would send it to npm.`,
       )
-  if (command === 'sync' && rest.length === 0) {
+  const known =
+    command === 'sync' ? rest.length === 0 : command === 'add' && rest.length === 2
+  if (!known) refuse('usage: github-package.mjs add <owner/repository> <version> | sync')
+  // A run before this one may have ended before it closed the way in.
+  if (!env.GITHUB_PACKAGE_PASSWORD) await lock()
+  if (command === 'sync') {
     for (const [repository, { package: name, versions }] of Object.entries(list))
       for (const [version, known] of Object.entries(versions))
         await bring(repository, name, version, known)
     return
   }
-  if (command !== 'add' || rest.length !== 2)
-    refuse('usage: github-package.mjs add <owner/repository> <version> | sync')
   const [repository, version] = rest
   if (!Object.hasOwn(list, repository))
     refuse(`${repository} is not on the list of approved repositories (${LIST})`)

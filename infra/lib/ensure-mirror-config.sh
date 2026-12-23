@@ -23,10 +23,15 @@ seen() { docker exec "$CONTAINER" sha256sum /verdaccio/conf/config.yaml 2>/dev/n
 
 echo "  restarting the package mirror, to read its settings as they are now"
 docker restart "$CONTAINER" >/dev/null
+up=no
 for _ in $(seq 1 60); do
-  docker exec "$CONTAINER" wget -qO- http://127.0.0.1:4873/-/ping >/dev/null 2>&1 && break
+  docker exec "$CONTAINER" wget -qO- http://127.0.0.1:4873/-/ping >/dev/null 2>&1 && up=yes && break
   sleep 1
 done
+if [ "$up" = no ]; then
+  echo "  the package mirror did not answer within a minute of its restart: docker logs $CONTAINER" >&2
+  exit 1
+fi
 if [ "$(seen)" != "$want" ]; then
   echo "  the mirror still reads other settings after a restart — recreate it: docker compose -f infra/compose.yaml -p manifest --env-file .env up -d --force-recreate verdaccio" >&2
   exit 1

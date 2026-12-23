@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   assetOf,
   byHand,
+  entryOf,
   command,
   held,
   LIMIT,
@@ -31,6 +32,10 @@ async function refused(why: string) {
 }
 
 describe('a file is refused, with nothing sent and nothing written down', () => {
+  const odd = 'is not written as'
+  const hidden = Buffer.concat(
+    entryOf({ path: 'package/package.json', content: other }),
+  ).toString('latin1')
   it.each<[string, Buffer, string]>([
     [
       'a second package.json under another folder',
@@ -49,20 +54,87 @@ describe('a file is refused, with nothing sent and nothing written down', () => 
       'twice',
     ],
     [
+      'one with a letter a disk takes for another',
+      byHand([real, { path: 'package/package.j\xc5\xbfon', content: other }]),
+      'characters',
+    ],
+    [
+      'one hidden in a folder that has a size',
+      byHand([real, { path: 'package/d', content: hidden, over: { 156: '5' } }]),
+      odd,
+    ],
+    [
+      'one hidden in a file that has a link’s name',
+      byHand([real, { path: 'package/x', content: hidden, over: { 157: 'y' } }]),
+      odd,
+    ],
+    [
+      'one hidden by a checksum npm reads on past',
+      byHand([real, { path: 'package/x', content: hidden, sum: '00012345' }]),
+      odd,
+    ],
+    [
+      'one whose folder npm does not read',
+      byHand([
+        real,
+        {
+          path: 'x/package.json',
+          content: other,
+          over: { 257: 'ustar  \0', 345: 'package' },
+        },
+      ]),
+      odd,
+    ],
+    [
       'a path that climbs out',
       byHand([real, { path: 'package/../../x', content: 'x' }]),
       'package/../../x',
     ],
-    ['a link', byHand([real, { path: 'package/x', type: '2' }]), 'package/x'],
     [
-      'a path renamed by an extended header',
-      byHand([{ path: 'x', type: 'x', content: '27 path=other/package.json\n' }, real]),
-      'extended',
+      'a link',
+      byHand([real, { path: 'package/x', over: { 156: '2', 157: 'package.json' } }]),
+      odd,
+    ],
+    [
+      'an extended header',
+      byHand([
+        { path: 'x', content: '27\tpath=other/package.json\n', over: { 156: 'x' } },
+        real,
+      ]),
+      odd,
+    ],
+    [
+      'a path too long for one header',
+      byHand([real, { path: `package/${'a'.repeat(92)}` }]),
+      odd,
     ],
     [
       'a file after its end',
-      byHand([real], Buffer.concat([Buffer.alloc(1024), Buffer.alloc(512, 1)])),
-      'after its end',
+      byHand(
+        [real],
+        Buffer.concat([Buffer.alloc(1024), ...entryOf({ ...real, content: other })]),
+      ),
+      'does not end',
+    ],
+    [
+      'something after a file',
+      byHand([
+        {
+          ...real,
+          content: `${real.content}\0{}`,
+          over: { 124: `${real.content.length.toString(8).padStart(10, '0')} \0` },
+        },
+      ]),
+      'hidden after',
+    ],
+    [
+      'a second gzip after some zeros',
+      Buffer.concat([
+        byHand([real]),
+        Buffer.alloc(64),
+        byHand([{ ...real, content: other }]),
+      ]),
+      'more after its end',
     ],
     [
       'a build file, which npm runs',
@@ -71,7 +143,7 @@ describe('a file is refused, with nothing sent and nothing written down', () => 
     ],
     [
       'packages of its own inside',
-      byHand([real, { path: 'package/node_modules/b/package.json', content: other }]),
+      byHand([real, { path: 'package/Node_Modules/b/package.json', content: other }]),
       'node_modules',
     ],
     [
@@ -114,6 +186,19 @@ describe('a file is refused, with nothing sent and nothing written down', () => 
     LIMIT,
   )
 })
+
+it(
+  'a file made by npm pack itself is taken, with a long path and a program in it',
+  async () => {
+    const bytes = await packed(good, {
+      'bin/run.sh': '#!/bin/sh\n',
+      [`docs/${'a'.repeat(80)}.html`]: 'x',
+    })
+    releases.set(assetOf('1.2.3'), bytes)
+    expect((await command('add', REPO, '1.2.3')).said).toContain('is in the mirror')
+  },
+  LIMIT,
+)
 
 describe('the version npm takes when none is named', () => {
   it.each([

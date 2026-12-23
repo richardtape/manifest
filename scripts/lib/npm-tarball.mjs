@@ -1,100 +1,109 @@
-// Reads the package.json out of a package's tarball, and refuses any tarball that npm could read another way.
+// Reads the package.json out of a package's tarball, and refuses any tarball that is not, byte for byte, laid
+// out as `npm pack` lays one out.
 //
-// npm drops the first part of every path, whatever it is, and when two files end at one path it keeps the
-// last. So a check that looks for `package/package.json` can be shown one package while npm installs another
-// (proved in the review of 2026-12-23). This reads every entry itself, and takes only what `npm pack` makes:
-// plain files under `package/`, each path once.
+// WHY SO STRICT. npm reads tarballs forgivingly: it drops the first part of a path whatever it is, keeps the
+// last of two files at one path, and skips or reinterprets headers it does not like. Whoever reads a tarball
+// a little differently can be shown one package while npm installs another, and a review found five such
+// differences in a reader that tried to allow for them (2026-12-23). So nothing here interprets an odd header.
+// For each file the header npm would write is made again from its path, mode and size, and must be the one
+// that is there. npm then reads back what npm wrote.
+//
+// Measured on npm 11.19.1's `npm pack` and on express, mongodb and pptxgenjs as npm serves them: every header
+// has this one shape. A path of 100 bytes or more is written another way, and is refused.
 import { gunzipSync } from 'node:zlib'
 
 const BLOCK = 512
 /** Unpacked; npm's own packages here are a few MB. */
 const MOST_BYTES = 200 * 1024 * 1024
+const MODES = ['000644 \0', '000755 \0']
+/** npm gives every file one date, 1985-10-26T08:15:00Z, so that the same files make the same bytes. */
+const DATE = '3560116604 \0'
 
 export class BadTarball extends Error {}
 const bad = (why) => {
   throw new BadTarball(why)
 }
 
-const textOf = (header, from, length) =>
-  header
-    .subarray(from, from + length)
-    .toString('utf8')
-    .replace(/\0[\s\S]*$/, '')
-
-/** Written in octal; anything else (GNU's binary sizes) is no size npm would write here. */
-function numberOf(header, from, length) {
-  const text = textOf(header, from, length).trim()
-  if (!/^[0-7]+$/.test(text)) bad('the file is not a tarball npm would make')
-  return parseInt(text, 8)
+/** The header `npm pack` writes for a file. */
+export function headerOf(path, mode, size) {
+  const header = Buffer.alloc(BLOCK)
+  header.write(path, 0, 'latin1')
+  header.write(mode, 100, 'latin1')
+  header.write(`${size.toString(8).padStart(10, '0')} \0`, 124, 'latin1')
+  header.write(DATE, 136, 'latin1')
+  header.write('        ', 148, 'latin1')
+  header.write('0', 156, 'latin1')
+  header.write('ustar\x0000', 257, 'latin1')
+  header.write('000000 \0', 329, 'latin1')
+  header.write('000000 \0', 337, 'latin1')
+  const sum = header.reduce((total, byte) => total + byte, 0)
+  header.write(`${sum.toString(8).padStart(6, '0')} \0`, 148, 'latin1')
+  return header
 }
 
-/** Each entry of a tar: its path, type and bytes. */
-function* entriesOf(tar) {
-  let at = 0
-  for (; at + BLOCK <= tar.length;) {
-    const header = tar.subarray(at, at + BLOCK)
-    if (header.every((byte) => byte === 0)) {
-      if (tar.subarray(at).some((byte) => byte !== 0))
-        bad('the tarball has more in it after its end')
-      return
-    }
-    const sum = header.reduce(
-      (total, byte, i) => total + (i >= 148 && i < 156 ? 32 : byte),
-      0,
-    )
-    if (numberOf(header, 148, 8) !== sum) bad('the file is not a tarball npm would make')
-    const size = numberOf(header, 124, 12)
-    const prefix = textOf(header, 257, 5) === 'ustar' ? textOf(header, 345, 155) : ''
-    const name = textOf(header, 0, 100)
-    const bytes = tar.subarray(at + BLOCK, at + BLOCK + size)
-    if (bytes.length !== size) bad('the tarball is cut short')
-    yield {
-      path: prefix === '' ? name : `${prefix}/${name}`,
-      type: String.fromCharCode(header[156]),
-      bytes,
-    }
-    at += BLOCK + Math.ceil(size / BLOCK) * BLOCK
-  }
+/** Why a path is not one for a package's file; null when it is. */
+function wrongPath(path) {
+  // Printable ASCII alone: some disks take other letters for these (ſ for s), and the last file stays.
+  if (!/^[\x20-\x7e]+$/.test(path) || path.includes('\\'))
+    return `${JSON.stringify(path)} has characters a package's path may not have here`
+  const [first, ...rest] = path.split('/')
+  if (
+    first !== 'package' ||
+    rest.length === 0 ||
+    rest.some((part) => part === '' || part === '.' || part === '..')
+  )
+    return `${path} is not a file under package/`
+  // npm runs the first as it installs, and nothing here checks the second. In any case: see above.
+  const plain = path.toLowerCase()
+  if (plain === 'package/binding.gyp')
+    return 'the package has a binding.gyp, which npm builds as it installs'
+  if (plain.startsWith('package/node_modules/'))
+    return `the package brings node_modules of its own (${path}), which nothing checks`
+  return null
 }
 
 /** The package.json npm would install from these bytes; or a `BadTarball` that says why not. */
 export function packageJsonIn(tgz) {
   let tar
   try {
-    tar = gunzipSync(tgz, { maxOutputLength: MOST_BYTES })
+    const { buffer, engine } = gunzipSync(tgz, {
+      maxOutputLength: MOST_BYTES,
+      info: true,
+    })
+    // One gzip and nothing after it, which npm might read on into.
+    if (engine.bytesWritten !== tgz.length) throw new Error()
+    tar = buffer
   } catch {
-    bad('the file is not a tarball, or is too large unpacked')
+    bad('the file is not a tarball, or has more after its end, or is too large unpacked')
   }
   const seen = new Set()
   let packageJson
-  for (const { path, type, bytes } of entriesOf(tar)) {
-    // A header that says more of the next entry: `npm pack` writes one for a long path. One that gives it
-    // another path or size is a second way to say what a file is, so it is refused.
-    if (type === 'x' || type === 'g') {
-      if (/(^|\n)\d+ (path|linkpath|size)=/.test(bytes.toString('utf8')))
-        bad(`the tarball gives a file its path or size in an extended header (${path})`)
-      continue
-    }
-    if (type === '5') continue
-    if (type !== '0' && type !== '\0') bad(`${path} is not a plain file`)
-    const [first, ...rest] = path.split('/')
-    if (
-      first !== 'package' ||
-      rest.length === 0 ||
-      path.includes('\\') ||
-      rest.some((part) => part === '' || part === '.' || part === '..')
-    )
-      bad(`${path} is not a file under package/`)
-    // Some disks do not tell PACKAGE.json from package.json, and the last one written stays.
-    const plain = path.toLowerCase()
-    if (seen.has(plain)) bad(`${path} is in the tarball twice`)
-    seen.add(plain)
-    if (plain === 'package/binding.gyp')
-      bad('the package has a binding.gyp, which npm builds as it installs')
-    if (plain.startsWith('package/node_modules/'))
-      bad(`the package brings node_modules of its own (${path}), which nothing checks`)
-    if (path === 'package/package.json') packageJson = bytes
+  let at = 0
+  while (at < tar.length && tar[at] !== 0) {
+    const header = tar.subarray(at, at + BLOCK)
+    const path = header.toString('latin1', 0, 100).replace(/\0[\s\S]*$/, '')
+    const size = parseInt(header.toString('latin1', 124, 134), 8)
+    const asNpm =
+      path.length < 100 &&
+      Number.isSafeInteger(size) &&
+      size >= 0 &&
+      MODES.some((mode) => headerOf(path, mode, size).equals(header))
+    if (!asNpm)
+      bad(`${JSON.stringify(path)} is not written as \`npm pack\` writes a file`)
+    const wrong = wrongPath(path)
+    if (wrong !== null) bad(wrong)
+    if (seen.has(path.toLowerCase())) bad(`${path} is in the tarball twice`)
+    seen.add(path.toLowerCase())
+    const from = at + BLOCK
+    at = from + Math.ceil(size / BLOCK) * BLOCK
+    if (at > tar.length) bad('the tarball is cut short')
+    if (tar.subarray(from + size, at).some((byte) => byte !== 0))
+      bad(`${path} has something hidden after it`)
+    if (path === 'package/package.json') packageJson = tar.subarray(from, from + size)
   }
+  // Two empty blocks, and that is all.
+  if (tar.length - at !== 2 * BLOCK || tar.subarray(at).some((byte) => byte !== 0))
+    bad('the tarball does not end as `npm pack` ends one')
   if (packageJson === undefined) bad('the tarball has no package/package.json')
   try {
     return JSON.parse(packageJson.toString('utf8'))
