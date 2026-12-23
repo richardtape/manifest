@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process'
+import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -283,13 +283,15 @@ const KILL_GRACE_MS = 5_000
 const MAX_PARTIAL_LINE = 1024 * 1024
 
 /**
- * A build's own command that never ran (no file descriptors, no `docker`), in the shape a
- * failed build is recorded from. Node's words name the command and no path or argument.
+ * A build that never began (no file descriptors, no `docker`), in the shape a failed build is
+ * recorded from. **From the error's CODE alone, never its message**, which can name a path of
+ * this machine — and this becomes the build's reason, its log and its event.
  */
-function notStarted(error: Error): EngineError {
+function notStarted(error: unknown, command?: string): EngineError {
+  const code = (error as { code?: string }).code ?? (error as Error).name
   return new EngineError(
     'BUILD_FAILED',
-    `the build could not be started: ${error.message}`,
+    `the build could not be started: ${command === undefined ? code : `spawn ${command} ${code}`}`,
     'The platform could not run its build tool. Build again; if it fails the same way, ' +
       'tell whoever runs the platform.',
   )
@@ -326,11 +328,18 @@ function notStarted(error: Error): EngineError {
  */
 export function runStreamed(input: StreamedCommand): Promise<StreamedResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(input.command, [...input.args], {
-      env: input.env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: true,
-    })
+    let child: ChildProcess
+    try {
+      child = spawn(input.command, [...input.args], {
+        env: input.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: true,
+      })
+    } catch (error) {
+      // `spawn` throws some failures itself (EBADF on macOS, very high descriptors).
+      reject(notStarted(error, input.command))
+      return
+    }
     let settled = false
     let grace: NodeJS.Timeout | undefined
     let timer: NodeJS.Timeout | undefined = undefined
@@ -342,7 +351,7 @@ export function runStreamed(input: StreamedCommand): Promise<StreamedResult> {
       if (settled) return
       settled = true
       // A child with no pid never started. Any other error keeps its own words.
-      reject(child.pid === undefined ? notStarted(error) : error)
+      reject(child.pid === undefined ? notStarted(error, input.command) : error)
     })
     if (!child.stdout || !child.stderr) return
     const tailLimit = input.tailLines ?? DEFAULT_TAIL_LINES
@@ -386,7 +395,7 @@ export function runStreamed(input: StreamedCommand): Promise<StreamedResult> {
     }
 
     for (const stream of ['stdout', 'stderr'] as const) {
-      const readable = child[stream]
+      const readable = child[stream]!
       // A decoder per stream, so a multi-byte character split across two reads is
       // joined rather than turned into two replacement characters.
       readable.setEncoding('utf8')
@@ -451,18 +460,21 @@ export interface BuildxInput {
  * which reads as a buildx version problem and is not one.
  */
 export async function runBuildxBuild(input: BuildxInput): Promise<{ digest: string }> {
-  const configDir = await mkdtemp(join(tmpdir(), 'mf-buildcfg-'))
+  const unprepared = (error: unknown): never => {
+    throw notStarted(error)
+  }
+  const configDir = await mkdtemp(join(tmpdir(), 'mf-buildcfg-')).catch(unprepared)
   try {
     await writeFile(
       join(configDir, 'config.json'),
       JSON.stringify({
         auths: { [input.registryHost]: { registrytoken: input.registryToken } },
       }),
-    )
+    ).catch(unprepared)
     await symlink(
       join(homedir(), '.docker', 'cli-plugins'),
       join(configDir, 'cli-plugins'),
-    )
+    ).catch(unprepared)
     const metadataFile = join(configDir, 'metadata.json')
 
     // ONE environment for both calls, and exactly this one (sitting 6's note on
@@ -473,27 +485,33 @@ export async function runBuildxBuild(input: BuildxInput): Promise<{ digest: stri
     const env = { ...process.env, DOCKER_CONFIG: configDir }
 
     await new Promise<void>((resolve, reject) => {
-      const child = execFile(
-        'docker',
-        [
-          'buildx',
-          'create',
-          '--name',
-          input.builder,
-          '--driver',
-          'remote',
-          `docker-container://${input.builder}`,
-        ],
-        // `buildx create` prints no progress, so it stays a buffered call.
-        { env },
-        (error) => {
-          if (!error) return resolve()
-          // `spawn …` is docker never running at all; anything else is its own answer.
-          reject(error.syscall?.startsWith('spawn') ? notStarted(error) : error)
-        },
-      )
-      // The callback is told too; this only keeps the event from going unheard.
-      child.on('error', () => undefined)
+      try {
+        const child = execFile(
+          'docker',
+          [
+            'buildx',
+            'create',
+            '--name',
+            input.builder,
+            '--driver',
+            'remote',
+            `docker-container://${input.builder}`,
+          ],
+          // `buildx create` prints no progress, so it stays a buffered call.
+          { env },
+          (error) => {
+            if (!error) return resolve()
+            // `spawn …` is docker never running at all; anything else is its own answer.
+            reject(
+              error.syscall?.startsWith('spawn') ? notStarted(error, 'docker') : error,
+            )
+          },
+        )
+        // The callback is told too; this only keeps the event from going unheard.
+        child.on('error', () => undefined)
+      } catch (error) {
+        reject(notStarted(error, 'docker'))
+      }
     })
 
     // STREAMED (§14). `runStreamed` says what that takes; the token is removed from
