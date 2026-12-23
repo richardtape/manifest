@@ -137,7 +137,8 @@ describe('POST /v1/projects (§22 steps 2–3, P5a Task 11)', () => {
     const at = (path: string) => deps.source.readFile(repo, created.spec.commitSha, path)
     const starter = deps.blueprints.starter('node-ts-mongo@1', 'proof-app')!
     const skeleton = deps.blueprints.skeleton('node-ts-mongo@1')!
-    expect(await at('public/index.html')).toBe(starter.files['public/index.html'])
+    expect(starter.files['pages/index.html']).toBeDefined()
+    expect(await at('pages/index.html')).toBe(starter.files['pages/index.html'])
     expect(await at('auth/session.js')).toBe(skeleton['auth/session.js'])
     expect(await at('server.js')).toBe(starter.files['server.js'])
     // The name is the project's; nothing else in the author's file moved.

@@ -457,8 +457,8 @@ async function agentPhase(): Promise<void> {
     const changes: Change[] = at.entries
       .filter((e) => e.type !== 'directory' && !firstPaths.has(e.path))
       .map((e): Change => ({ op: 'delete', path: e.path }))
-    // The skeleton's own files that the board writes over: a project made before the skeleton had a front
-    // page has only the first two.
+    // The skeleton's own files that the board writes over. A project made while the skeleton kept its front page
+    // in public/ has the third; one made since keeps it in pages/, where the board's server.js never looks.
     const skeletons = ['manifest.yaml', 'server.js', 'public/index.html']
     for (const file of skeletons.filter((path) => firstPaths.has(path))) {
       const then = await fileAt(client, projectId, file, first.commitSha)

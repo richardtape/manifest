@@ -535,7 +535,9 @@ it(
   'runs the pack’s own code for a page only some people may open: refused at every spelling of its address',
   async () => {
     const pack = await readFile(join(SKELETON, '../agents/AGENTS.md'), 'utf8')
-    const code = /^```js\nconst pages = [^\n]*\n([\s\S]*?)^```$/m.exec(pack)?.[1]
+    const code = /^### Every page is in[^\n]*\n[\s\S]*?^```js\n([\s\S]*?)^```$/m.exec(
+      pack,
+    )?.[1]
     expect(code).toBeDefined()
     const copy = await appWith((source) => swap(source, BEFORE, `\n${code}${BEFORE}`))
     await ownedByOwner1(copy)
