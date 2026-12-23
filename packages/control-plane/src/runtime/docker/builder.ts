@@ -283,6 +283,19 @@ const KILL_GRACE_MS = 5_000
 const MAX_PARTIAL_LINE = 1024 * 1024
 
 /**
+ * A build's own command that never ran (no file descriptors, no `docker`), in the shape a
+ * failed build is recorded from. Node's words name the command and no path or argument.
+ */
+function notStarted(error: Error): EngineError {
+  return new EngineError(
+    'BUILD_FAILED',
+    `the build could not be started: ${error.message}`,
+    'The platform could not run its build tool. Build again; if it fails the same way, ' +
+      'tell whoever runs the platform.',
+  )
+}
+
+/**
  * Runs a command and hands over its output LINE BY LINE while it runs.
  *
  * `spawn`, not `execFile`: `execFile` buffers everything and hands it over at exit,
@@ -308,7 +321,8 @@ const MAX_PARTIAL_LINE = 1024 * 1024
  *    rather than surfacing as an uncaught exception from a stream listener.
  *
  * Resolves with the exit status — deciding what a non-zero exit means is the
- * caller's — and rejects only when the command could not be run at all.
+ * caller's — and rejects only when the command could not be run at all, as the
+ * `BUILD_FAILED` a build's row records.
  */
 export function runStreamed(input: StreamedCommand): Promise<StreamedResult> {
   return new Promise((resolve, reject) => {
@@ -317,6 +331,20 @@ export function runStreamed(input: StreamedCommand): Promise<StreamedResult> {
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true,
     })
+    let settled = false
+    let grace: NodeJS.Timeout | undefined
+    let timer: NodeJS.Timeout | undefined = undefined
+    // HEARD FIRST. Out of file descriptors, `spawn` returns a child with no pipes at all and
+    // says why on the next tick: touching a pipe would throw before anyone listened.
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      if (grace !== undefined) clearTimeout(grace)
+      if (settled) return
+      settled = true
+      // A child with no pid never started. Any other error keeps its own words.
+      reject(child.pid === undefined ? notStarted(error) : error)
+    })
+    if (!child.stdout || !child.stderr) return
     const tailLimit = input.tailLines ?? DEFAULT_TAIL_LINES
     // One needle per LINE of each secret, because redaction runs per line and a line
     // never contains a newline: a token handed over the way a CLI prints it — with a
@@ -329,10 +357,8 @@ export function runStreamed(input: StreamedCommand): Promise<StreamedResult> {
       .sort((a, b) => b.length - a.length)
     const tail: string[] = []
     const partial = { stdout: '', stderr: '' }
-    let settled = false
     let timedOut = false
     let callbackFailure: { error: unknown } | undefined
-    let grace: NodeJS.Timeout | undefined
 
     const killGroup = (signal: NodeJS.Signals): void => {
       if (child.pid === undefined) return
@@ -375,19 +401,11 @@ export function runStreamed(input: StreamedCommand): Promise<StreamedResult> {
       })
     }
 
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       timedOut = true
       killGroup('SIGTERM')
       grace = setTimeout(() => killGroup('SIGKILL'), KILL_GRACE_MS)
     }, input.timeoutMs)
-
-    child.on('error', (error) => {
-      clearTimeout(timer)
-      if (grace !== undefined) clearTimeout(grace)
-      if (settled) return
-      settled = true
-      reject(error)
-    })
 
     child.on('close', (exitCode, signal) => {
       clearTimeout(timer)
@@ -468,9 +486,14 @@ export async function runBuildxBuild(input: BuildxInput): Promise<{ digest: stri
         ],
         // `buildx create` prints no progress, so it stays a buffered call.
         { env },
-        (error) => (error ? reject(error) : resolve()),
+        (error) => {
+          if (!error) return resolve()
+          // `spawn …` is docker never running at all; anything else is its own answer.
+          reject(error.syscall?.startsWith('spawn') ? notStarted(error) : error)
+        },
       )
-      child.on('error', reject)
+      // The callback is told too; this only keeps the event from going unheard.
+      child.on('error', () => undefined)
     })
 
     // STREAMED (§14). `runStreamed` says what that takes; the token is removed from

@@ -1,4 +1,8 @@
-import { spawn } from 'node:child_process'
+import {
+  type ChildProcess,
+  type ChildProcessWithoutNullStreams,
+  spawn,
+} from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Writable } from 'node:stream'
 import { createGunzip } from 'node:zlib'
@@ -166,7 +170,7 @@ export function serveGit(
     const p = spawn('git', [verb, '--stateless-rpc', '--advertise-refs', found.dir], {
       env: gitEnv(v2),
     })
-    wire(p, res, `${verb} --advertise-refs`)
+    if (!wire(p, res, `${verb} --advertise-refs`)) return
     p.stdout.pipe(res)
     return
   }
@@ -180,7 +184,7 @@ export function serveGit(
     'cache-control': 'no-cache',
   })
   const p = spawn('git', [verb, '--stateless-rpc', found.dir], { env: gitEnv(v2) })
-  wire(p, res, verb)
+  if (!wire(p, res, verb)) return
   sendBody(req, p.stdin, verb)
   p.stdout.pipe(res)
 }
@@ -231,7 +235,7 @@ async function receive(
     'cache-control': 'no-cache',
   })
   const p = spawn('git', ['receive-pack', '--stateless-rpc', dir], { env: gitEnv() })
-  wire(p, res, 'receive-pack')
+  if (!wire(p, res, 'receive-pack')) return
   sendBody(req, p.stdin, 'receive-pack')
   p.stdout.pipe(res, { end: false })
   p.on('close', (code) => {
@@ -249,9 +253,14 @@ async function receive(
 
 /**
  * A git that cannot start (not installed — Task 5's control (e)) or that fails is an
- * operator line and an ended response, never a request left hanging.
+ * operator line and an ended response, never a request left hanging. False when git has no
+ * pipes — out of file descriptors — and the caller then leaves it to these listeners.
  */
-function wire(p: ReturnType<typeof spawn>, res: ServerResponse, what: string): void {
+function wire(
+  p: ChildProcess,
+  res: ServerResponse,
+  what: string,
+): p is ChildProcessWithoutNullStreams {
   let stderr = ''
   p.stderr?.on('data', (d: Buffer) => {
     stderr += d.toString()
@@ -268,4 +277,5 @@ function wire(p: ReturnType<typeof spawn>, res: ServerResponse, what: string): v
       )
     }
   })
+  return Boolean(p.stdin && p.stdout && p.stderr)
 }

@@ -1,0 +1,84 @@
+import { EventEmitter } from 'node:events'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { runBuildxBuild, runStreamed } from './builder.js'
+
+/**
+ * A build that cannot be started for want of file descriptors. What `spawn` returns then was
+ * measured (Node 24.22.2, under `ulimit -n`): a child with NO pipes and no pid, whose `error`
+ * comes on the next tick — unheard, an uncaught exception. `execFile` hands the same error to
+ * its callback. Both are stood in for, so no Docker is touched and the test worker keeps its
+ * descriptors.
+ */
+const host = vi.hoisted(() => ({ createStarts: true }))
+const emfile = () =>
+  Object.assign(new Error('spawn docker EMFILE'), {
+    code: 'EMFILE',
+    syscall: 'spawn docker',
+  })
+
+vi.mock('node:child_process', async (original) => ({
+  ...(await original<typeof import('node:child_process')>()),
+  spawn: () => {
+    const child = new EventEmitter()
+    process.nextTick(() => child.emit('error', emfile()))
+    return child
+  },
+  execFile: (...args: unknown[]) => {
+    const done = args.at(-1) as (error: Error | null) => void
+    process.nextTick(() => done(host.createStarts ? null : emfile()))
+    return new EventEmitter()
+  },
+}))
+
+/** Long enough for the child's `error` to fire while this test is still the one running. */
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+const NOT_STARTED = {
+  name: 'EngineError',
+  code: 'BUILD_FAILED',
+  message: 'the build could not be started: spawn docker EMFILE',
+  hint: expect.stringContaining('Build again'),
+}
+
+describe('a build that cannot start', () => {
+  beforeEach(() => {
+    host.createStarts = true
+  })
+
+  it('is one plain failure of runStreamed, with no line and no wait', async () => {
+    const onLine = vi.fn()
+    await expect(
+      runStreamed({
+        command: 'docker',
+        args: ['buildx', 'build'],
+        env: process.env,
+        timeoutMs: 600_000,
+        secrets: [],
+        onLine,
+      }),
+    ).rejects.toMatchObject(NOT_STARTED)
+    await settle()
+    expect(onLine).not.toHaveBeenCalled()
+  })
+
+  const build = () =>
+    runBuildxBuild({
+      builder: 'b',
+      contextDir: '/nowhere',
+      imageRef: 'registry.invalid/a:1',
+      registryToken: 'not-a-real-token',
+      registryHost: 'registry.invalid',
+      timeoutMs: 600_000,
+      sourceDateEpoch: 0,
+    })
+
+  it('fails the build the same way when the build itself cannot start', async () => {
+    await expect(build()).rejects.toMatchObject(NOT_STARTED)
+    await settle()
+  })
+
+  it('and when the builder cannot even be named to buildx', async () => {
+    host.createStarts = false
+    await expect(build()).rejects.toMatchObject(NOT_STARTED)
+  })
+})
