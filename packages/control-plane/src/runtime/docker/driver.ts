@@ -16,6 +16,7 @@ import {
   applySwitchedOffRoute,
   edgeIdentityProbe,
   inFlightTo,
+  DEFAULT_RATE_LIMIT,
   rateLimitExemptRange,
   removeRoute,
   restoreRouteTo,
@@ -61,6 +62,7 @@ import {
   containersForUpstreams,
   dialHostOf,
   healthPathOf,
+  rateLimitOf,
   hostOfAddress,
   inspectApp,
   listContainers,
@@ -453,19 +455,20 @@ export async function createDockerDriver(options: DockerDriverOptions): Promise<
       const first = specs[0]!
       /**
        * ONE ROUTE, ONE NETWORK, ONE PROXY: a set is one app's one environment with one
-       * health path, or there is no route that is right for all of it. A caller's defect,
-       * refused before anything starts.
+       * health path and one request limit, or there is no route that is right for all of
+       * it. A caller's defect, refused before anything starts.
        */
       const sameAsFirst = (spec: InstanceSpec): boolean =>
         spec.projectSlug === first.projectSlug &&
         spec.environmentKind === first.environmentKind &&
         spec.healthPath === first.healthPath &&
+        spec.rateLimit === first.rateLimit &&
         JSON.stringify([...spec.egressAllow].sort()) ===
           JSON.stringify([...first.egressAllow].sort())
       if (!specs.every(sameAsFirst))
         throw new Error(
           `ensureInstances was given a set for ${hostname} whose members differ in app, ` +
-            'environment, health path or egress — one route and one network serve a set, so ' +
+            'environment, health path, request limit or egress — one route and one network serve a set, so ' +
             'every member is one release of one environment',
         )
       const network = appNetwork(first.projectSlug, first.environmentKind)
@@ -586,6 +589,7 @@ export async function createDockerDriver(options: DockerDriverOptions): Promise<
           instanceId: spec.instanceId,
         })),
         health: appHealthPolicy(first.healthPath),
+        rateLimit: first.rateLimit,
       })
 
       /**
@@ -768,12 +772,15 @@ export async function createDockerDriver(options: DockerDriverOptions): Promise<
      * route (§12, Task 9), and a failed deploy's rollback (A1 Task 4).
      *
      * It starts and stops nothing. Everything it needs comes off the containers' own
-     * labels — the hostname, each member's alias and port, and the health path the set's
-     * route is checked on — so an instance this process did not create is restorable too;
-     * an instance from BEFORE P4c is not, and says so rather than guessing a hostname. A
+     * labels — the hostname, each member's alias and port, the health path the set's route
+     * is checked on and the request limit it was deployed with — so an instance this process
+     * did not create is restorable too; an instance from BEFORE P4c is not, and says so
+     * rather than guessing a hostname. A
      * set whose members do not all carry one health path (any from before A1's Task 4) is
      * routed with no checks, and an operator line says so: a guessed path could eject
-     * members the edge reaches.
+     * members the edge reaches. One whose members do not all carry one request limit (any
+     * deployed before the limit fitted the audience) gets `DEFAULT_RATE_LIMIT`, and a line
+     * says that: a class's app may be answering `429` to a room until its next deploy.
      */
     async restoreRoute(ids: readonly string[]): Promise<void> {
       const found = await Promise.all(ids.map((id) => inspectApp(engine, id)))
@@ -808,6 +815,12 @@ export async function createDockerDriver(options: DockerDriverOptions): Promise<
           `[runtime] ${hostname}'s set does not carry one health path on its containers — ` +
             'its route is restored without health checks until its next deploy',
         )
+      const rateLimit = rateLimitOf(members)
+      if (rateLimit === undefined)
+        console.error(
+          `[runtime] ${hostname}'s set does not carry one request limit on its containers — its route is ` +
+            `restored with the default, ${DEFAULT_RATE_LIMIT} a minute from one address, until its next deploy`,
+        )
       await applyRoute(options.routing, {
         hostname,
         kind,
@@ -816,6 +829,7 @@ export async function createDockerDriver(options: DockerDriverOptions): Promise<
           instanceId: container.labels[LABEL.instance]!,
         })),
         health: healthPath === undefined ? 'none' : appHealthPolicy(healthPath),
+        rateLimit: rateLimit ?? DEFAULT_RATE_LIMIT,
       })
     },
 

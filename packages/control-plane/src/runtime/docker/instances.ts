@@ -126,7 +126,8 @@ export const ENV_HASH_LABEL = 'manifest.env-sha256'
  * that need them (Task 5's `retireInstance`, `listInstances`, `servingInstance` and
  * `restoreRoute`). `healthPath` arrived with A1's Task 4: a set's route carries the
  * app's health policy, and `restoreRoute` rebuilds that route at boot from nothing but
- * the containers.
+ * the containers. `rateLimit` is there for the same reason: the route's request limit fits the
+ * audience the set was deployed for, which only the control plane's database knows.
  */
 export const LABEL = {
   slug: 'manifest.slug',
@@ -137,6 +138,7 @@ export const LABEL = {
   port: 'manifest.port',
   aiGateway: 'manifest.ai-gateway',
   healthPath: 'manifest.health-path',
+  rateLimit: 'manifest.rate-limit',
   envHash: ENV_HASH_LABEL,
 } as const
 
@@ -281,6 +283,8 @@ export async function ensureInstanceContainer(
       // The path the edge's active checks ask (A1 Task 4), so `restoreRoute` can give a set
       // back the health policy it was deployed with, with no database.
       [LABEL.healthPath]: spec.healthPath,
+      // Requests a minute from one address, for the same reader and the same reason.
+      [LABEL.rateLimit]: String(spec.rateLimit),
       [LABEL.envHash]: envHash,
     },
     /**

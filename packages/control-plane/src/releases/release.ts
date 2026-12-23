@@ -56,7 +56,7 @@ import { productionApprovalFor, unsatisfiedReason } from './approval.js'
 import { launchedAt, recordLaunch } from './launched.js'
 import { assertPromotable } from './promotion.js'
 import type { Retirer } from './retire.js'
-import { shapeFor, type DeployPurpose } from './shape.js'
+import { rateLimitFor, shapeFor, type DeployPurpose } from './shape.js'
 
 /**
  * What `deployRelease` needs that is neither the database nor the driver.
@@ -533,6 +533,11 @@ export async function deployReleaseSet(
   )
   const resources = (release.resolvedConfig as ResolvedConfigSet)[shape.resources]
     .resources
+  /** §20's requests a minute from one address, off the same audience at the same moment (`rateLimitFor`). */
+  const rateLimit = rateLimitFor(
+    environment.kind,
+    project.audience as StoredAudience | null,
+  )
 
   /**
    * §10's models, checked against the platform AS IT IS NOW, before the instance row,
@@ -979,6 +984,7 @@ export async function deployReleaseSet(
             ...(files.length > 0 ? { files } : {}),
             port: resolved.port,
             healthPath: resolved.health,
+            rateLimit,
             // The SHAPE's resources (`shapeFor`): each member at the manifest's own numbers for
             // the environment the shape names — today always this one's.
             resources: {

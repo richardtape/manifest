@@ -244,6 +244,7 @@ describeDocker(
         env: { PORT: '8080', MONGODB_URI: service.endpoint },
         port: 8080,
         healthPath: '/healthz',
+        rateLimit: 6_000,
         resources: { cpu: 0.5, memoryMi: 256, pids: 64, diskMi: 1024 },
         services: [service],
         // Nothing declared. Probe 8 checks that a declared host is the ONLY thing

@@ -45,6 +45,7 @@ describeDriverContract('fake', () => shared, {
     readRoute: async (hostname) => (shared as FakeDriver).routeOf(hostname),
     rateLimitExemption: async (hostname) =>
       (shared as FakeDriver).rateLimitExemption(hostname),
+    rateLimit: async (hostname) => (shared as FakeDriver).rateLimit(hostname),
   },
 })
 
@@ -62,6 +63,7 @@ describe('the fake driver', () => {
       env: { PORT: '3000' },
       port: 3000,
       healthPath: '/healthz',
+      rateLimit: 6_000,
       needsAiGateway: false,
       resources: { cpu: 0.5, memoryMi: 512, pids: 256, diskMi: 2048 },
       services: [],

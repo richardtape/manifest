@@ -108,6 +108,7 @@ describeDocker('Docker driver', () => {
     env: { MANIFEST_ENV: 'staging', PORT: '3000' },
     port: 3000,
     healthPath: '/healthz',
+    rateLimit: 6_000,
     needsAiGateway: false,
     resources: { cpu: 0.5, memoryMi: 512, pids: 256, diskMi: 2048 },
     services: [],

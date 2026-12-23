@@ -373,6 +373,7 @@ describe('a route whose rate limit skips one address (the load rehearsal, Task 3
         { dial: `mf-i-${B}:3000`, instanceId: B },
       ],
       health: appHealthPolicy('/healthz'),
+      rateLimit: 12_000,
     })
   const zoneOf = (r: CaddyRoute) =>
     (r.handle[1] as { rate_limits: Record<string, { match: unknown }> }).rate_limits[
@@ -399,6 +400,15 @@ describe('a route whose rate limit skips one address (the load rehearsal, Task 3
       before.handle.filter((_, i) => i !== 1),
     )
     expect({ ...exempt, handle: [] }).toEqual({ ...before, handle: [] })
+  })
+
+  it('keeps the route’s OWN limit — a class’s or a large course’s, never the default — while exempt and once cleared', () => {
+    const exempt = withRateLimitExemption(route(), '10.89.0.13')
+    expect(zoneOf(exempt)).toMatchObject({ window: '1m', max_events: 12_000 })
+    expect(zoneOf(withRateLimitExemption(exempt, null))).toMatchObject({
+      window: '1m',
+      max_events: 12_000,
+    })
   })
 
   it("clears back to today's route BYTE FOR BYTE, and twice is once", () => {

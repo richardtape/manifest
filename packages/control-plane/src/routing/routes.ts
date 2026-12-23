@@ -33,6 +33,11 @@ export interface RouteSpec {
   upstreams: readonly RouteUpstream[]
   /** `appHealthPolicy(healthPath)` for an app; `'none'` for no checks (`buildRoute`). */
   health: HealthPolicy | 'none'
+  /**
+   * Requests a minute from one address (§20). REQUIRED here though `buildRoute` has a default: a driver that forgot it
+   * would limit a class's app to one person's 600 and say nothing.
+   */
+  rateLimit: number
 }
 
 /**

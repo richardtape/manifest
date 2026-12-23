@@ -508,7 +508,7 @@ export function dockerContinuityFixtures(): ContinuityFixtures {
      * and `X-Manifest-Instance`. It starts before `during`, and runs until ten more answers
      * have come after `during` ends, so a move is seen from both sides.
      *
-     * `sleep 0.15`: the route's own per-IP rate limit is 600 a minute (`buildRoute`), and a
+     * `sleep 0.15`: the route has a per-IP rate limit — as low as 600 a minute, by the spec — and a
      * loop that tripped it would read `429`s as a move.
      */
     watch: async (_driver, hostname, during) => {
@@ -595,6 +595,20 @@ export function dockerContinuityFixtures(): ContinuityFixtures {
           const range = zone.match?.[0]?.not?.[0]?.remote_ip?.ranges?.[0]
           if (range !== undefined) return range.replace(/\/(32|128)$/, '')
         }
+      }
+      return null
+    },
+    /** The same zone's `max_events`, as the edge holds it. */
+    rateLimit: async (hostname: string) => {
+      const route = await CONTRACT_ROUTING.caddy.getRoute(routeIdFor(hostname))
+      for (const handler of route?.handle ?? []) {
+        const limiter = handler as {
+          handler?: string
+          rate_limits?: Record<string, { max_events?: number }>
+        }
+        if (limiter.handler !== 'rate_limit') continue
+        for (const zone of Object.values(limiter.rate_limits ?? {}))
+          if (zone.max_events !== undefined) return zone.max_events
       }
       return null
     },

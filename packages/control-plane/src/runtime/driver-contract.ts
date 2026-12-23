@@ -125,6 +125,11 @@ export interface ContinuityFixtures {
    * Task 3) — read off the driver's edge, as `readRoute` is, for the exemption block below.
    */
   rateLimitExemption: (hostname: string) => Promise<string | null>
+  /**
+   * Requests a minute `hostname`'s route allows one address, or `null` for a name with no limited route — read off the
+   * driver's edge, as `rateLimitExemption` is.
+   */
+  rateLimit: (hostname: string) => Promise<number | null>
 }
 
 /**
@@ -163,6 +168,7 @@ export function describeDriverContract(
         env: { MANIFEST_ENV: 'staging', PORT: '3000' },
         port: 3000,
         healthPath: '/healthz',
+        rateLimit: 6_000,
         needsAiGateway: false,
         resources: { cpu: 0.5, memoryMi: 512, pids: 256, diskMi: 2048 },
         services: [],
@@ -792,6 +798,37 @@ export function describeDriverContract(
         expect(await continuity!.rateLimitExemption(hostname)).toBeNull()
         expect(await serving(driver, hostname)).toEqual(ids(set))
         expect(await continuity!.readRoute(hostname)).toEqual(route)
+      }, 600_000)
+
+      /**
+       * THE LIMIT IS THE SPEC'S, AND IT OUTLIVES THE EDGE (§20): written with the set's route, kept while a load
+       * rehearsal exempts its one address and once it is cleared, put back by `restoreRoute` from what the driver itself
+       * holds — a control plane that restarted has no spec to hand it — and changed by the next deploy alone.
+       */
+      it('the route carries the limit its set was deployed with — through an exemption and a restored edge, until the next deploy', async () => {
+        const driver = await factory()
+        const hostname = host()
+        const set = await driver.ensureInstances(
+          setOf(hostname, 'release-aaaaaaaa', 2).map((s) => ({
+            ...s,
+            rateLimit: 12_000,
+          })),
+        )
+        expect(await continuity!.rateLimit(hostname)).toBe(12_000)
+        await driver.setRateLimitExemption(hostname, '10.89.0.77')
+        expect(await continuity!.rateLimit(hostname)).toBe(12_000)
+        await driver.setRateLimitExemption(hostname, null)
+        expect(await continuity!.rateLimit(hostname)).toBe(12_000)
+
+        await continuity!.dropRoute(hostname)
+        expect(await continuity!.rateLimit(hostname)).toBeNull()
+        await driver.restoreRoute(ids(set))
+        expect(await continuity!.rateLimit(hostname)).toBe(12_000)
+
+        await driver.ensureInstances([
+          { ...beside(hostname, 'release-bbbbbbbb'), rateLimit: 600 },
+        ])
+        expect(await continuity!.rateLimit(hostname)).toBe(600)
       }, 600_000)
 
       it('setRateLimitExemption refuses a name with no route, and an address that is not one, changing nothing', async () => {

@@ -358,8 +358,8 @@ describeDocker('a redeploy through deployRelease (§11 Redeploys)', () => {
     expect(seen.filter((r) => r.wildcard)).toEqual([])
     expect(seen.filter((r) => r.status >= 500)).toEqual([])
     // THE LOOP MUST STAY UNDER THE EDGE'S OWN RATE LIMIT, or the edge answers it and not the
-    // app (P6b sitting 3). Every route carries 600 requests a minute per client IP
-    // (`routing/caddy.ts`), and this loop used to ask every 25 ms — about 40 a second — so
+    // app (P6b sitting 3). Every route carries a limit per client IP — 6,000 a minute
+    // in staging, 600 when this was measured (`rateLimitFor`) — and this loop used to ask every 25 ms — about 40 a second — so
     // whenever the second build and deploy took longer than ~15 s it was answered `429` with
     // no instance header until it stopped, never saw the new instance, and failed four
     // assertions below for a reason none of them names. One request per 150 ms or more is at

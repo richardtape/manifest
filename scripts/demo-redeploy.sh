@@ -192,8 +192,8 @@ LOOPER=$!
 # The student asks BACK TO BACK, so a question is always in flight when a route moves —
 # which is the only way to exercise a drain, and an AI call that starts during one.
 #
-# WITH A ONE-SECOND FLOOR, and that floor is load-bearing. §20 rate-limits every route at
-# 600 events/min keyed on the client IP, and BOTH loops run on this host, so they share
+# WITH A ONE-SECOND FLOOR, and that floor is load-bearing. §20 rate-limits every route by
+# client IP — 6,000 a minute in staging, 600 when this was measured — and BOTH loops run on this host, so they share
 # one budget: the /healthz loop at 200 ms is already 300/min. An answer takes seconds, so
 # back-to-back asking costs about 20/min — but a question that FAILS fails in about 40 ms,
 # and without a floor the loop becomes a spin of ~13 requests a second. Measured

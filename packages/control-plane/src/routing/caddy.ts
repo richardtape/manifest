@@ -161,6 +161,13 @@ export function withRateLimitExemption(
   }
 }
 
+/**
+ * THE LIMIT OF A ROUTE NOBODY GAVE ONE: requests a minute from one address. It is not every route's — a deploy gives its
+ * route the audience's (`rateLimitFor`, `releases/shape.ts`) — but what a set restored at boot gets when its containers do
+ * not say, or disagree. One deployed before they said was deployed with exactly this.
+ */
+export const DEFAULT_RATE_LIMIT = 600
+
 /** One member of the set a route dials: the address, and the instance that address IS. */
 export interface RouteUpstream {
   /** `mf-i-<instanceId>:<port>` — the instance's own network alias (`instanceAlias`). */
@@ -193,7 +200,7 @@ export function buildRoute(input: {
   upstreams: readonly RouteUpstream[]
   /** An app's route: `appHealthPolicy(healthPath)`. `'none'`: no checks and no retry. */
   health: HealthPolicy | 'none'
-  /** Requests per minute, per client IP. §20's "per-app and per-IP rate limits". */
+  /** Requests per minute, per client IP. §20's "per-app and per-IP rate limits". Absent: `DEFAULT_RATE_LIMIT`. */
   rateLimit?: number
   /** §20's "request body size caps". */
   maxBodyBytes?: number
@@ -222,7 +229,7 @@ export function buildRoute(input: {
             match: rateLimitMatch(null),
             key: '{http.request.remote.host}',
             window: '1m',
-            max_events: input.rateLimit ?? 600,
+            max_events: input.rateLimit ?? DEFAULT_RATE_LIMIT,
           },
         },
       },

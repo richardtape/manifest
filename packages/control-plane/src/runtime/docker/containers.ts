@@ -174,6 +174,18 @@ export function healthPathOf(containers: readonly AppContainer[]): string | unde
 }
 
 /**
+ * The request limit a set's route is restored with, off its members' own labels — `undefined` when they do not all carry
+ * the SAME whole number of requests: a member from before the label, or a set that disagrees. A route has one limit, and
+ * the audience that decides it is in the database this driver does not read, so the caller falls back rather than guessing.
+ */
+export function rateLimitOf(containers: readonly AppContainer[]): number | undefined {
+  const labels = new Set(containers.map((container) => container.labels[LABEL.rateLimit]))
+  if (labels.size !== 1) return undefined
+  const [label] = labels
+  return label !== undefined && /^[1-9]\d*$/.test(label) ? Number(label) : undefined
+}
+
+/**
  * The containers an edge route's dial addresses name, by NAME, in the route's order — every
  * member of a set (A1 Task 4). A member whose container is gone is left out, as
  * `containerForUpstream` answers it.

@@ -59,8 +59,10 @@ const GRANTED_WITHIN_MS = 120_000
 const INTERNAL_EDGE = '127.0.0.2'
 /** The edge's admin API on the host (`MANIFEST_CADDY_ADMIN_URL`'s default). */
 const CADDY_ADMIN = process.env.MANIFEST_CADDY_ADMIN_URL ?? 'http://127.0.0.1:7119'
-/** The route's own limit — §20's per-IP rate limit, 600 a minute (`routing/caddy.ts`). */
-const RATE_LIMIT = 600
+/** Staging's limit — §20's per-IP rate limit, 6,000 a minute whatever the audience (`releases/shape.ts`, `rateLimitFor`). */
+const RATE_LIMIT = 6_000
+/** How many connections `limitedAt` asks on at once: one alone may not send `RATE_LIMIT` requests inside the minute. */
+const LIMIT_CONNECTIONS = 10
 /** Staging's memory, the blueprint's 512Mi — and production's, `fixtures/load-app/manifest.yaml`'s 640Mi. */
 const STAGING_MEMORY_BYTES = 512 * 1024 * 1024
 const PRODUCTION_MEMORY = '640Mi'
@@ -549,7 +551,7 @@ async function servesAs(set: readonly string[], what: string): Promise<void> {
 /**
  * STAGING'S OWN SHAPE, BACK: one instance, healthy, not one of the granted set, at staging's memory — Docker's
  * `HostConfig.Memory`, which the granted members had at production's — serving through the edge; no generator left;
- * and the route's limit back for everyone: no address skipped, and a 601st request in a minute from one address `429`.
+ * and the route's limit back for everyone: no address skipped, and past `RATE_LIMIT` requests in a minute one address is answered `429`.
  */
 async function givenBack(
   client: ManifestClient,
@@ -594,28 +596,35 @@ async function givenBack(
 }
 
 /**
- * §20'S LIMIT, FROM THE OUTSIDE: requests from this one address, one after another on one connection, until the edge
- * answers `429` — which must come by the 601st, and not before ~590 (the window also holds the few requests this demo
- * sent staging in the last minute). The demo's LAST request to staging: it spends the minute.
+ * §20'S LIMIT, FROM THE OUTSIDE: requests from this one address, on `LIMIT_CONNECTIONS` connections at once, until the
+ * edge answers `429` — at most `RATE_LIMIT + 1` of them. `answered` is how many were let through first: never more than
+ * the limit, and no fewer than ~10 under it (the window also holds the few requests this demo sent staging in the last
+ * minute). Counted by answers and not by the order sent, which several connections do not keep. The demo's LAST requests
+ * to staging: they spend the minute.
  */
-async function limitedAt(): Promise<{ first429: number | undefined; statuses: string }> {
-  const agent = new Agent({ keepAlive: true, maxSockets: 1 })
+async function limitedAt(): Promise<{
+  limited: boolean
+  answered: number
+  statuses: string
+}> {
+  const agent = new Agent({ keepAlive: true, maxSockets: LIMIT_CONNECTIONS })
   const counts: Record<number, number> = {}
-  let first429: number | undefined
-  try {
-    for (let n = 1; n <= RATE_LIMIT + 1; n += 1) {
+  let sent = 0
+  const ask = async (): Promise<void> => {
+    while (counts[429] === undefined && sent <= RATE_LIMIT) {
+      sent += 1
       const answer = await probe('/healthz', agent)
       counts[answer.status] = (counts[answer.status] ?? 0) + 1
-      if (answer.status === 429) {
-        first429 = n
-        break
-      }
     }
+  }
+  try {
+    await Promise.all(Array.from({ length: LIMIT_CONNECTIONS }, ask))
   } finally {
     agent.destroy()
   }
   return {
-    first429,
+    limited: counts[429] !== undefined,
+    answered: Object.entries(counts).reduce((n, [s, c]) => (s === '429' ? n : n + c), 0),
     statuses: Object.entries(counts)
       .map(([s, c]) => `${s}×${c}`)
       .join(' '),
@@ -1148,11 +1157,11 @@ async function falloverPhase(): Promise<void> {
   // redeploy (the load baseline's F5): a probe of staging after it, in the same minute, would be answered 429.
   const limited = await limitedAt()
   checks.ok(
-    `from one address, the edge answers 429 by the ${RATE_LIMIT + 1}st request in a minute — and not before ~${RATE_LIMIT - 10}`,
-    limited.first429 !== undefined &&
-      limited.first429 > RATE_LIMIT - 10 &&
-      limited.first429 <= RATE_LIMIT + 1,
-    `first 429 at ${String(limited.first429)}; ${limited.statuses}`,
+    `from one address, the edge answers 429 past ${RATE_LIMIT} requests in a minute — and not before ~${RATE_LIMIT - 10}`,
+    limited.limited &&
+      limited.answered >= RATE_LIMIT - 10 &&
+      limited.answered <= RATE_LIMIT,
+    `${limited.answered} answered before it; ${limited.statuses}`,
   )
   done(6)
 }

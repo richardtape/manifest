@@ -52,6 +52,7 @@ const routeTo = (instanceId: string) => ({
   kind: 'staging' as const,
   upstreams: [{ dial: dial(instanceId), instanceId }],
   health: 'none' as const,
+  rateLimit: 6_000,
 })
 /** The request loop that watches a move happen. */
 const LOOP = 'mf-routetest-staging-loop'
@@ -418,6 +419,7 @@ const setOf = (...ids: string[]) => ({
   kind: 'staging' as const,
   upstreams: ids.map((instanceId) => ({ dial: dial(instanceId), instanceId })),
   health: appHealthPolicy('/healthz'),
+  rateLimit: 6_000,
 })
 
 /**
@@ -575,14 +577,16 @@ describeDocker('A1: one route, a set of instances, on the real edge (Task 2)', (
 
 /**
  * THE LOAD REHEARSAL'S EXEMPTION ON THE REAL EDGE (the load rehearsal plan's Task 3, Decision 5): for one run, the staging
- * route's per-IP limit (600 a minute) skips the generator's own address and nobody else's. Two client containers on the
- * platform network, each one keep-alive connection: the exempt one sends 1,200 with no `429`; another is cut at 600; and
- * once the exemption is cleared the first is limited again.
+ * route's per-IP limit skips the generator's own address and nobody else's. The limit here is 900 a minute, not the
+ * default 600, so the number a client is cut at is the route's own. Two client containers on the platform network, each
+ * one keep-alive connection: the exempt one sends 1,200 with no `429`; another is cut at 900; and once the exemption is
+ * cleared the first is limited again.
  *
  * COUNTED FROM A FRESH ADDRESS: caddy-ratelimit's counters SURVIVE every PATCH (`[M4]` T3/T4, B sitting 1's F5), so the
  * limited client is one that has sent nothing before — and the exempt address, never counted while exempt, starts at zero
- * once cleared, which is why it gets exactly 600 then.
+ * once cleared, which is why it gets exactly 900 then.
  */
+const RL_LIMIT = 900
 const RL_HOST = 'ratelimit-exempt.staging.manifest.internal'
 const RL_APP = 'mf-ratelimit-exempt-staging-app'
 const RL_ID = '88888888-8888-4888-8888-888888888888'
@@ -665,12 +669,13 @@ describeDocker(
       )
     })
 
-    it('the exempt address sends 1,200 with no 429, another is cut at 600 — and once cleared the first is limited again', async () => {
+    it('the exempt address sends 1,200 with no 429, another is cut at the route’s own 900 — and once cleared the first is limited again', async () => {
       const plain = {
         hostname: RL_HOST,
         kind: 'staging' as const,
         upstreams: [{ dial: `mf-i-${RL_ID}:8080`, instanceId: RL_ID }],
         health: appHealthPolicy('/healthz'),
+        rateLimit: RL_LIMIT,
       }
       await applyRoute(deps, plain)
       const before = await caddy.getRoute(routeIdFor(RL_HOST))
@@ -685,12 +690,12 @@ describeDocker(
 
       // ANOTHER client — fresh, so its count starts here — is limited as every client is.
       await startClient(RL_OTHER)
-      expect(await burst(RL_OTHER, 700)).toEqual({ '200': 600, '429': 100 })
+      expect(await burst(RL_OTHER, 1_000)).toEqual({ '200': RL_LIMIT, '429': 100 })
 
       // The take-down's half: cleared, the route is the one it was, and the first client is limited again.
       expect(await setRouteRateLimitExemption(deps, RL_HOST, null)).toBe('set')
       expect(await caddy.getRoute(routeIdFor(RL_HOST))).toEqual(before)
-      expect(await burst(RL_EXEMPT, 700)).toEqual({ '200': 600, '429': 100 })
+      expect(await burst(RL_EXEMPT, 1_000)).toEqual({ '200': RL_LIMIT, '429': 100 })
     }, 180_000)
 
     it('a name with no route is absent, and nothing is written', async () => {

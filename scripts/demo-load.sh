@@ -21,8 +21,8 @@
 #      for everyone); the item met; one load_rehearsal.completed
 #   5  the app made to fall over — committed: a new candidate, item unmet    load.ts candidate
 #   6  its rehearsal — stepped up — FAILS naming the share answered;         bash, load.ts fallover
-#      staging given back; the item says why; and LAST, a 601st request
-#      from one address in a minute answered 429 (it spends the minute)
+#      staging given back; the item says why; and LAST, past
+#      6,000 requests in a minute one address is answered 429 (it spends the minute)
 #
 # THE APP, BY DRIVER: `load-local` on driver 1, `load-github` on driver 2 — THE GitHub FAKE, real GitHub
 # refused by name. NOTHING HERE LAUNCHES, so a run that finds the app an earlier run left deletes it (and

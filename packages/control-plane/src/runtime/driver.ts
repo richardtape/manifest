@@ -108,6 +108,12 @@ export interface InstanceSpec {
   env: Record<string, string>
   port: number
   healthPath: string
+  /**
+   * Requests a minute the hostname's route takes from ONE ADDRESS (§20), decided by `deployRelease` from the environment
+   * and the audience (`releases/shape.ts`'s `rateLimitFor`). The ROUTE's, so every member of a set carries the same one;
+   * and a driver keeps it with the instance, as it keeps `healthPath`, so `restoreRoute` can put it back at boot.
+   */
+  rateLimit: number
   resources: { cpu: number; memoryMi: number; pids: number; diskMi: number }
   services: ServiceHandle[]
   /** Default-deny egress: the allowlist, never a flag to disable it (D18). */
@@ -370,7 +376,7 @@ export interface Driver {
    * one whose specs name more than one hostname, is a caller's defect and throws before
    * anything starts — as does, for a driver whose route is one thing per hostname, a set
    * whose members differ in what that route is built from (the Docker driver: the app,
-   * the environment and the health path).
+   * the environment, the health path and the request limit).
    */
   ensureInstances(specs: readonly InstanceSpec[]): Promise<InstanceHandle[]>
   /**
@@ -388,7 +394,8 @@ export interface Driver {
   /**
    * Point the hostname's route back at EXACTLY these instances, which are already running,
    * starting and stopping nothing — what the control plane calls at boot for each
-   * hostname's Route records (§12), and a failed deploy's rollback. Throws
+   * hostname's Route records (§12), and a failed deploy's rollback — with the request limit
+   * they were deployed with (`InstanceSpec.rateLimit`). Throws
    * `DriverRefusalError('INSTANCE_NOT_FOUND')`, naming each, for an instance it does not
    * hold, and then changes nothing. Every id must be of one hostname.
    */
@@ -396,8 +403,8 @@ export interface Driver {
   /**
    * §11 and §20 as Spec action C left them (the load rehearsal plan's Task 3, Decision 5): ONE address past the hostname's
    * per-IP rate limit — the load generator's own, for the length of one load rehearsal — or, given `null`, nobody. It
-   * changes that and NOTHING else: the set the name reaches, its health policy and its headers are the route's own as the
-   * edge holds it now, never rebuilt from records, and cleared the route is the one it was. A second address replaces the
+   * changes that and NOTHING else: the set the name reaches, its health policy, its limit and its headers are the route's
+   * own as the edge holds it now, never rebuilt from records, and cleared the route is the one it was. A second address replaces the
    * first. A switched-off name stays switched off (its page has no limit to skip). Any route the driver writes afresh — a
    * deploy, a restore — carries no exemption. Throws `DriverRefusalError('INSTANCE_NOT_FOUND')` for a name with no route
    * and `('ADDRESS_INVALID')` for anything but exactly one address, before anything is written. The caller holds the

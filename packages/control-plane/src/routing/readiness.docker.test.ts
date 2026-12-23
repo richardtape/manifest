@@ -53,6 +53,7 @@ describeDocker('edgeProbe — readiness through the edge, from a container', () 
       kind: 'staging',
       upstreams: [{ dial: `mf-i-${INSTANCE}:8080`, instanceId: INSTANCE }],
       health: 'none',
+      rateLimit: 6_000,
     })
   }, 60_000)
 

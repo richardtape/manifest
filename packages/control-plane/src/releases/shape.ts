@@ -62,6 +62,39 @@ export function shapeFor(
   return { instances: productionCount(audience), resources: 'production' }
 }
 
+/**
+ * §20's requests a minute from ONE ADDRESS, on a production route, by the audience a person answered (D29; Rich,
+ * 2026-12-22). A class MAY share one address — whether campus Wi-Fi puts a lecture hall behind one is not known, and
+ * these numbers assume the worst — so the limit fits the room and not the person. Until then it was 600 for every app:
+ * six requests a minute each for a hundred phones.
+ */
+const PRODUCTION_RATE_LIMITS: Readonly<Record<StoredAudience['scale'], number>> =
+  Object.freeze({
+    solo: 600,
+    class: 6_000,
+    large_course: 12_000,
+    public: 6_000,
+  })
+
+/** Sandbox's and staging's, whatever the audience: a class may be asked to try an app before it is launched. */
+const PRE_PRODUCTION_RATE_LIMIT = 6_000
+
+/**
+ * HOW MANY REQUESTS A MINUTE A ROUTE TAKES FROM ONE ADDRESS, AND THE ONLY PLACE IT IS DECIDED. Read by `deployRelease`
+ * from the audience as it is at that deploy, and carried to the route by the driver (`InstanceSpec.rateLimit`) — so a
+ * changed audience changes the next deploy's limit, never a running set's.
+ *
+ * By the environment's KIND alone, never the deploy's purpose: staging under a load rehearsal is still staging, and D21's
+ * rehearsal of production serves on production's own route.
+ */
+export function rateLimitFor(
+  kind: EnvironmentKind,
+  audience: Pick<StoredAudience, 'scale'> | null,
+): number {
+  if (kind !== 'production') return PRE_PRODUCTION_RATE_LIMIT
+  return PRODUCTION_RATE_LIMITS[audience?.scale ?? 'solo'] ?? PRODUCTION_RATE_LIMITS.solo
+}
+
 /** Production's count for an audience, read at each deploy. A project with no audience recorded runs one. */
 function productionCount(
   audience: Pick<StoredAudience, 'scale'> | null | undefined,

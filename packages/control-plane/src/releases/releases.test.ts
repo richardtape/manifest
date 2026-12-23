@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { and, eq, inArray } from 'drizzle-orm'
 import pg from 'pg'
@@ -3734,6 +3735,66 @@ describe('deployRelease across N — production runs as many instances as its au
       expect(await driver.servingInstances(staging.hostname)).toEqual([
         deployed.instances[0]!.handle,
       ])
+    })
+  })
+
+  it('gives production’s route the limit its audience needs — 600, 6,000, 12,000 and 6,000 a minute from one address', async () => {
+    for (const [scale, limit] of [
+      ['solo', 600],
+      ['class', 6_000],
+      ['large_course', 12_000],
+      ['public', 6_000],
+    ] as const) {
+      await withRollback(async (db) => {
+        const driver = createFakeDriver()
+        const { release, production } = await approvedFor(db, driver, scale)
+        const input = { releaseId: release.id, environmentId: production.id }
+        // D21's rehearsal is a production route: the audience's own number, before the launch and at it.
+        await deployRelease(db, driver, config, deployDeps, {
+          ...input,
+          purpose: 'rehearsal',
+        })
+        expect([scale, driver.rateLimit(production.hostname)]).toEqual([scale, limit])
+        await deployRelease(db, driver, config, deployDeps, input)
+        expect([scale, driver.rateLimit(production.hostname)]).toEqual([scale, limit])
+      })
+    }
+  })
+
+  it('gives staging 6,000 whatever the audience — and for a load rehearsal’s grant too, which has production’s shape', async () => {
+    for (const scale of ['solo', 'large_course'] as const) {
+      await withRollback(async (db) => {
+        const driver = createFakeDriver()
+        const { release, staging } = await approvedFor(db, driver, scale)
+        const input = { releaseId: release.id, environmentId: staging.id }
+        await deployRelease(db, driver, config, deployDeps, input)
+        expect(driver.rateLimit(staging.hostname)).toBe(6_000)
+        await deployRelease(db, driver, config, deployDeps, {
+          ...input,
+          purpose: 'load-rehearsal',
+          loadRehearsalId: randomUUID(),
+        })
+        expect(driver.rateLimit(staging.hostname)).toBe(6_000)
+      })
+    }
+  })
+
+  it('a changed audience changes the limit at the NEXT deploy, never the running set’s', async () => {
+    await withRollback(async (db) => {
+      const driver = createFakeDriver()
+      const { release, project, production } = await approvedFor(db, driver, 'solo')
+      const input = { releaseId: release.id, environmentId: production.id }
+      await deployRelease(db, driver, config, deployDeps, input)
+      expect(driver.rateLimit(production.hostname)).toBe(600)
+
+      await db
+        .update(projects)
+        .set({ audience: { ...testAudience(project.ownerId), scale: 'large_course' } })
+        .where(eq(projects.id, project.id))
+      expect(driver.rateLimit(production.hostname)).toBe(600)
+
+      await deployRelease(db, driver, config, deployDeps, input)
+      expect(driver.rateLimit(production.hostname)).toBe(12_000)
     })
   })
 

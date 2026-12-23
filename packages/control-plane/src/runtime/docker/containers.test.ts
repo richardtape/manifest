@@ -3,6 +3,7 @@ import {
   dialHostOf,
   healthPathOf,
   hostOfAddress,
+  rateLimitOf,
   upstreamFor,
   type AppContainer,
 } from './containers.js'
@@ -103,5 +104,28 @@ describe('the health path a set is restored with', () => {
     expect(healthPathOf([at('/healthz'), at()])).toBeUndefined()
     expect(healthPathOf([at()])).toBeUndefined()
     expect(healthPathOf([])).toBeUndefined()
+  })
+})
+
+/** The request limit goes the way the health path does: one route, one limit, off the members' own labels. */
+describe('the request limit a set is restored with', () => {
+  const at = (limit?: string): AppContainer =>
+    container(limit === undefined ? {} : { [LABEL.rateLimit]: limit })
+
+  it('is the limit every member carries', () => {
+    expect(rateLimitOf([at('6000'), at('6000')])).toBe(6_000)
+    expect(rateLimitOf([at('12000')])).toBe(12_000)
+  })
+
+  it('is NONE when the members disagree, or one predates the label', () => {
+    expect(rateLimitOf([at('6000'), at('12000')])).toBeUndefined()
+    expect(rateLimitOf([at('6000'), at()])).toBeUndefined()
+    expect(rateLimitOf([at()])).toBeUndefined()
+    expect(rateLimitOf([])).toBeUndefined()
+  })
+
+  it('is NONE for a label that is not a whole number of requests — never a route limited to NaN or to nothing', () => {
+    for (const bad of ['', 'many', '0', '-1', '1.5'])
+      expect(rateLimitOf([at(bad)])).toBeUndefined()
   })
 })

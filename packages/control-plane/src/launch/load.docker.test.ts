@@ -142,7 +142,7 @@ describeDocker('the load generator — vegeta through the real edge', () => {
 
 /**
  * TASKS 2 AND 3 TOGETHER, AS TASK 4'S RUN WILL CALL THEM (the sitting's stop: one generator run through the real edge): a
- * real route on the edge — its per-IP limit 600 a minute — to a stub app, and the generator loading it at 30 a second for
+ * real route on the edge — its per-IP limit set to 600 a minute here — to a stub app, and the generator loading it at 30 a second for
  * 25 s (750 requests). EXEMPTED through the Docker driver's own `setRateLimitExemption`, every request is answered; NOT
  * exempted, the same run meets the limiter — 600 answered, 150 `429` — and the report counts those as not answered
  * (Review Focus 2: a pass that measured the limiter is impossible).
@@ -172,6 +172,8 @@ describeDocker(
         kind: 'staging',
         upstreams: [{ dial: `mf-i-${ROUTE_ID}:8080`, instanceId: ROUTE_ID }],
         health: appHealthPolicy('/healthz'),
+        // Below what the run sends, so the limiter is met: staging's own, 6,000, never would be.
+        rateLimit: 600,
       })
     }, 120_000)
 

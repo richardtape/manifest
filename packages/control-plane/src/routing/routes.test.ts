@@ -12,6 +12,7 @@ import {
   instanceIdsOf,
   restoreRouteTo,
   servingRoute,
+  setRouteRateLimitExemption,
   upstreamsInUse,
   upstreamsOf,
   withdrawUpstream,
@@ -38,6 +39,15 @@ const spec = {
   kind: 'staging' as const,
   upstreams: [{ dial: `mf-i-${SECOND}:8080`, instanceId: SECOND }],
   health: 'none' as const,
+  rateLimit: 6_000,
+}
+
+/** Requests a minute from one address, as the route's own `rate_limit` handler has it. */
+const limitOf = (route: CaddyRoute): number | undefined => {
+  const limiter = route.handle.find(
+    (h) => (h as { handler?: string }).handler === 'rate_limit',
+  ) as { rate_limits: Record<string, { max_events: number }> } | undefined
+  return limiter?.rate_limits[route['@id']]?.max_events
 }
 
 /** What the edge already holds for the hostname: the FIRST instance. */
@@ -211,6 +221,39 @@ describe('applyRoute (§12, S1, P4c)', () => {
    * one call earlier. Measured 2026-09-08 on the delete: "applying twice leaves ONE
    * route" failed once in five Docker-tier runs and passed on the retry.
    */
+  it('writes the limit its spec carries — inserted, and moved in place over a route with another', async () => {
+    const fresh = fakeCaddy()
+    await applyRoute({ caddy: fresh.client, servers: SERVERS }, spec)
+    expect(fresh.puts.map(limitOf)).toEqual([6_000])
+
+    const held = fakeCaddy({
+      getRoute: async () => existingRoute,
+      getRoutes: async (server) => (server === 'srv0' ? [existingRoute] : []),
+    })
+    await applyRoute(
+      { caddy: held.client, servers: SERVERS },
+      { ...spec, rateLimit: 12_000 },
+    )
+    expect(held.patches.map(limitOf)).toEqual([12_000])
+  })
+
+  it('a load rehearsal exempts its one address and puts back the SAME limit', async () => {
+    let held = buildRoute({ ...spec, routeId: ROUTE_ID })
+    const before = structuredClone(held)
+    const { client } = fakeCaddy({
+      getRoute: async () => held,
+      patchRoute: async (_id, route) => {
+        held = route
+      },
+    })
+    const deps = { caddy: client, servers: SERVERS }
+    expect(await setRouteRateLimitExemption(deps, HOST, '10.89.0.77')).toBe('set')
+    expect(JSON.stringify(held)).toContain('10.89.0.77/32')
+    expect(limitOf(held)).toBe(6_000)
+    expect(await setRouteRateLimitExemption(deps, HOST, null)).toBe('set')
+    expect(held).toEqual(before)
+  })
+
   it('refuses to write anything when the edge cannot be read', async () => {
     const { client, calls } = fakeCaddy({
       getRoute: async () => {

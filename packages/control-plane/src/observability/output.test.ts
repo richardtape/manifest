@@ -28,6 +28,7 @@ async function startedInstance(driver: FakeDriver): Promise<string> {
         env: {},
         port: 3000,
         healthPath: '/healthz',
+        rateLimit: 6_000,
         resources: { cpu: 1, memoryMi: 256, pids: 128, diskMi: 512 },
         projectSlug: 'output',
         environmentKind: 'staging',

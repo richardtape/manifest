@@ -124,6 +124,7 @@ async function deployed(
       env: {},
       port: 8080,
       healthPath: '/healthz',
+      rateLimit: 6_000,
       resources: { cpu: 1, memoryMi: 256, pids: 128, diskMi: 512 },
       projectSlug: `chem-labs-${unique}`,
       environmentKind: 'staging' as const,
@@ -255,6 +256,15 @@ describe('recoverAtBoot (P4c Task 9)', () => {
       expect(report.routesRestored).toBe(1)
       expect(report.routesFailed).toEqual([])
       expect(report.scheduled).toEqual([environmentId])
+    })
+  })
+
+  it('re-applies it with the limit its set was deployed with, never the default', async () => {
+    await withRollback(async (db) => {
+      const { driver, hostname } = await deployed(db)
+      expect(driver.rateLimit(hostname)).toBeNull()
+      await recoverAtBoot({ db, driver, bus, ...recorder() })
+      expect(driver.rateLimit(hostname)).toBe(6_000)
     })
   })
 

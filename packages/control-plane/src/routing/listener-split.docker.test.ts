@@ -247,6 +247,7 @@ describeDocker('§12: the platform writes a route to the right listener', () => 
         { dial: `mf-i-${PRODUCTION_INSTANCE}:8080`, instanceId: PRODUCTION_INSTANCE },
       ],
       health: 'none',
+      rateLimit: 6_000,
     })
     await applyRoute(deps, {
       hostname: ROUTED_STAGING_HOST,
@@ -255,6 +256,7 @@ describeDocker('§12: the platform writes a route to the right listener', () => 
         { dial: `mf-i-${STAGING_INSTANCE}:8080`, instanceId: STAGING_INSTANCE },
       ],
       health: 'none',
+      rateLimit: 6_000,
     })
   }, 180_000)
 

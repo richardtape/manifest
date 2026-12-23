@@ -249,6 +249,7 @@ describeDocker('a takeover, at the driver (§11 Redeploys)', () => {
     }),
     port: PORT,
     healthPath: '/healthz',
+    rateLimit: 6_000,
     needsAiGateway: false,
     resources: { cpu: 0.5, memoryMi: 256, pids: 128, diskMi: 1024 },
     services: [],
@@ -541,6 +542,7 @@ describeDocker('a takeover, at the driver (§11 Redeploys)', () => {
       kind: KIND,
       upstreams: [{ dial: `${instanceAlias(SECOND_ID)}:${PORT}`, instanceId: SECOND_ID }],
       health: 'none',
+      rateLimit: 6_000,
     })
     expect((await servingRoute(routing, HOST))?.instanceIds).toEqual([SECOND_ID])
   }, 120_000)

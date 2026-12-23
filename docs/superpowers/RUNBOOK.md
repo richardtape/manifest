@@ -1580,14 +1580,14 @@ DEMO_LOAD_STOP_AFTER=3 make demo-load   # stop after step 3 — a negative contr
 | **1** | the app created (`large_course`, `synchronised`), committed, built, staged: `/` `200` from the deploy's instance, `/login` `302`; ONE instance at `HostConfig.Memory` 536870912; the item `unmet`, *"This app has not been rehearsed yet"* |
 | **2** | a token refused `403 TOKEN_CREDENTIAL_REFUSED`; the owner not stepped up `403 STEP_UP_REQUIRED`; nothing listed |
 | **3** | stepped up: `202` `running`; the grant READ BACK — three instances, `640Mi`, each `HostConfig.Memory` 671088640, `getEnvironment` serving exactly them; the edge's route skipping ONE `/32` (its admin API, by `node:http` — Caddy refuses Node's `fetch`); mid-run a staging deploy, a second run and the sign-in rehearsal each `409 LOAD_REHEARSAL_RUNNING`; the item *"running now"*; polled to `passed` |
-| **4** | staging given back: one FRESH instance at 536870912, answering through the edge; the generator's container gone; the route skipping nobody, 600 a minute; the item `met` (*"A load rehearsal passed on <today> for the release serving staging"*); one `load_rehearsal.completed` |
+| **4** | staging given back: one FRESH instance at 536870912, answering through the edge; the generator's container gone; the route skipping nobody, 6,000 a minute (600 until 2026-12-22); the item `met` (*"A load rehearsal passed on <today> for the release serving staging"*); one `load_rehearsal.completed` |
 | **5** | `"fallOver": true` committed: a new digest, the item *"The release serving staging has not been rehearsed yet"* |
-| **6** | its run FAILS — *"82% of requests were answered (16005 of 19500); the mark is 99%"* — the front page's `503`s, `/healthz` all `200`, no member out; staging given back; the item *"The load rehearsal did not pass on <today>: …"*; and LAST, a 601st request from one address in a minute `429` |
+| **6** | its run FAILS — *"82% of requests were answered (16005 of 19500); the mark is 99%"* — the front page's `503`s, `/healthz` all `200`, no member out; staging given back; the item *"The load rehearsal did not pass on <today>: …"*; and LAST, past 6,000 requests in a minute one address is answered `429` |
 
 **Measured 2026-10-16** (sitting 6): **789–796 s** — driver 1 fresh 789 s, re-used 794 s, from a `make reset` machine 794 s; driver 2 (the fake) fresh 794 s, re-used 796 s, from a `make reset` machine 792 s. Each rehearsal is ~367 s at §24's default profile (75 a second for 60 s,
 then 50 for 300); the builds ~18 s each, a cold cache after `make reset` included. **Sitting 7** (inside `make ci-acceptance`, after its fix wave): 793 s on driver 1, 794 s on driver 2 — the fall-over at **82%** (16,005 of 19,500) on both.
 
-**THE 601-REQUEST BURST IS THE DEMO'S LAST REQUEST TO STAGING** — it spends this address's minute on staging's hostname, and the
+**THE 6,001-REQUEST BURST IS THE DEMO'S LAST REQUEST TO STAGING** — it spends this address's minute on staging's hostname, and the
 limiter's counters outlive every redeploy (B sitting 1's F5), so a probe of staging after it in the same minute is `429` (sitting 6,
 F2). **Every member sees every path** (sitting 7's fix of sitting 6's F3, `108f4e30`): the edge hands requests to the three members in turn and the
 generator asks its paths in a Latin square (`/ /healthz /login  /healthz /login /  /login / /healthz`), so the fall-over's front page is

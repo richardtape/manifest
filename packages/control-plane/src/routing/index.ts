@@ -9,6 +9,7 @@ export {
   appHealthPolicy,
   buildRoute,
   createCaddyClient,
+  DEFAULT_RATE_LIMIT,
   INSTANCE_HEADER,
   PROBE_HEADER,
   rateLimitExemptRange,

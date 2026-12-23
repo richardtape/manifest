@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import type { InstanceSpec } from '../driver.js'
 import type { EngineClient } from './engine.js'
 import {
   dockerStateToInstanceState,
+  ensureInstanceContainer,
   environmentHash,
   instanceStatus,
+  LABEL,
 } from './instances.js'
 
 const state = (over: Partial<Parameters<typeof dockerStateToInstanceState>[0]> = {}) => ({
@@ -144,5 +147,48 @@ describe('instanceStatus — out of memory, read from Docker’s own flag', () =
       'mf-x',
     )
     expect(gone).toEqual({ id: 'mf-x', state: 'gone', healthy: false })
+  })
+})
+
+describe('ensureInstanceContainer — what a container says its route is built from', () => {
+  it('labels it with the health path and the request limit it was deployed with, for a boot to read back', async () => {
+    const created: { Labels: Record<string, string> }[] = []
+    const engine = {
+      get: async () => undefined,
+      post: async (path: string, body?: unknown) => {
+        if (path.startsWith('/containers/create'))
+          created.push(body as { Labels: Record<string, string> })
+        return { Id: 'c1' }
+      },
+      del: async () => undefined,
+    } as unknown as EngineClient
+    const spec: InstanceSpec = {
+      name: 'chem-labs-production-abcd1234-efab5678',
+      instanceId: 'efab5678-0000-4000-8000-000000000001',
+      hostname: 'chem-labs.manifest.internal',
+      projectSlug: 'chem-labs',
+      environmentKind: 'production',
+      releaseId: 'abcd1234-0000-4000-8000-000000000001',
+      image: { repository: 'local/chem-labs', digest: `sha256:${'0'.repeat(64)}` },
+      env: {},
+      port: 8080,
+      healthPath: '/healthz',
+      rateLimit: 12_000,
+      resources: { cpu: 1, memoryMi: 256, pids: 128, diskMi: 512 },
+      services: [],
+      egressAllow: [],
+      needsAiGateway: false,
+    }
+    await ensureInstanceContainer(engine, spec, {
+      networkName: 'mf-chem-labs-production',
+      dnsServer: '10.89.0.53',
+      proxyUrl: 'http://proxy:8888',
+      diskQuotaEnforceable: false,
+    })
+    expect(created).toHaveLength(1)
+    expect(created[0]!.Labels).toMatchObject({
+      [LABEL.healthPath]: '/healthz',
+      [LABEL.rateLimit]: '12000',
+    })
   })
 })

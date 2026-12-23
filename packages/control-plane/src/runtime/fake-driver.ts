@@ -80,6 +80,8 @@ export type FakeDriver = Driver & {
   isSwitchedOff(hostname: string): boolean
   /** The one address `hostname`'s route lets past its rate limit, or `null` (the load rehearsal plan's Task 3). On the fake alone. */
   rateLimitExemption(hostname: string): string | null
+  /** Requests a minute `hostname`'s route takes from one address, or `null` for a name that reaches no instance. On the fake alone. */
+  rateLimit(hostname: string): number | null
   /** Every `destroyEnvironment` call, in order (Task 11). On the fake alone. */
   destroyedEnvironments(): ReadonlyArray<{
     slug: string
@@ -534,6 +536,12 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
     isSwitchedOff: (hostname) => switchedOff.has(hostname),
 
     rateLimitExemption: (hostname) => exemptions.get(hostname) ?? null,
+
+    // Off the set's own instances, as the Docker driver's restored route is — so it is what they were deployed with.
+    rateLimit: (hostname) => {
+      const id = routes.get(hostname)?.[0]
+      return id === undefined ? null : (instances.get(id)?.spec.rateLimit ?? null)
+    },
 
     destroyedEnvironments: () => environmentsDestroyed,
 

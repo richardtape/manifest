@@ -2664,6 +2664,7 @@ export function describeAuthorizationContract(
             env: {},
             port: 3000,
             healthPath: '/healthz',
+            rateLimit: 6_000,
             resources: { cpu: 0.5, memoryMi: 256, pids: 128, diskMi: 512 },
             projectSlug: 'authz-fixture',
             environmentKind: 'sandbox',

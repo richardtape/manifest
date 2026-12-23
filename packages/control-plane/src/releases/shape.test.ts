@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DeployInput } from './release.js'
-import { shapeFor } from './shape.js'
+import { rateLimitFor, shapeFor } from './shape.js'
 
 describe('shapeFor — the shape of a deploy, and the only place it is decided (§24)', () => {
   it('runs production by its audience: exactly 1, 2, 3 and 3, at production’s own resources', () => {
@@ -82,5 +82,27 @@ describe('shapeFor — the shape of a deploy, and the only place it is decided (
     // @ts-expect-error — no `resources` on DeployInput
     const withResources: DeployInput = { ...input, resources: 'production' }
     expect([withCount, withResources]).toHaveLength(2)
+  })
+})
+
+describe('rateLimitFor — requests a minute from one address, and the only place it is decided (§20, §24)', () => {
+  const SCALES = ['solo', 'class', 'large_course', 'public'] as const
+
+  it('runs production by its audience: exactly 600, 6,000, 12,000 and 6,000', () => {
+    expect(SCALES.map((scale) => rateLimitFor('production', { scale }))).toEqual([
+      600, 6_000, 12_000, 6_000,
+    ])
+  })
+
+  it('gives sandbox and staging 6,000, whatever the audience — and with none recorded', () => {
+    for (const kind of ['sandbox', 'staging'] as const)
+      expect([
+        ...SCALES.map((scale) => rateLimitFor(kind, { scale })),
+        rateLimitFor(kind, null),
+      ]).toEqual([6_000, 6_000, 6_000, 6_000, 6_000])
+  })
+
+  it('gives production SOLO’S when no audience is recorded', () => {
+    expect(rateLimitFor('production', null)).toBe(600)
   })
 })
