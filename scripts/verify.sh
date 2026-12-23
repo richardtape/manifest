@@ -1288,7 +1288,8 @@ mirror_holds_blueprint_closures() {
   docker exec manifest-verdaccio sh -c \
     'cd /verdaccio/storage && find . -name "*.tgz" | sed "s|^\./||"' \
     2>/dev/null | LC_ALL=C sort -u > "$have"
-  for lock in blueprints/*/skeleton/package-lock.json fixtures/*/package-lock.json; do
+  for lock in blueprints/*/skeleton/package-lock.json blueprints/*/agents/optional/*/package-lock.json \
+    fixtures/*/package-lock.json; do
     [ -f "$lock" ] || continue
     while IFS='	' read -r name ver; do
       [ -n "$name" ] || continue

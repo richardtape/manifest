@@ -71,7 +71,8 @@ echo "4b/6 warming the package mirror from the blueprint and fixture lockfiles"
 # `npm --loglevel http` showed 135 of 135 packages as `(cache hit)` and zero
 # fetches, and `make verify` then listed every new tarball MISSING. A clean second
 # machine would have warmed correctly; the developer's own machine never would.
-for manifest in blueprints/*/skeleton/package.json fixtures/*/package.json; do
+for manifest in blueprints/*/skeleton/package.json blueprints/*/agents/optional/*/package.json \
+  fixtures/*/package.json; do
   [ -f "$manifest" ] || continue
   d=$(dirname "$manifest")
   echo "     $d"

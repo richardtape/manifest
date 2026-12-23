@@ -548,10 +548,10 @@ ORIENTATION §6 and any plan's negative controls.
 - **`pnpm test` and `pnpm test:docker` empty the control plane's tables.** Demo projects vanish
   (their containers keep running), and the next demo prints `reusing project` — correctly.
 - **A redeploy no longer signs anybody out — unless the app was generated before 2026-09-16.**
-  Sessions live in the app's own Mongo (`auth/session.js`, P4c sitting 7); an older app that
+  Sessions live in the app's own Mongo (`ubc-manifest-signin/session.js`, P4c sitting 7); an older app that
   still configures `express-session` itself keeps them in memory until it mounts that module.
-  A sign-in that is half-way through at the IdP when the route moves fails once — press sign in
-  again. Nothing else is interrupted: the new container starts beside the old one, the route
+  In an app made before 2026-10-14, a sign-in that is half-way through at the IdP when the route moves
+  fails once — press sign in again. Nothing else is interrupted: the new container starts beside the old one, the route
   moves only once the new one answers as itself, and the old one is then drained and removed
   with its `-files` volume and its AI key.
   **Containers left by a redeploy from BEFORE P4c are reaped by that app's next redeploy**, and

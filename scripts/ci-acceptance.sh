@@ -379,8 +379,15 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # builder image named before anything starts, a create that answered, every build image in images.txt and images.lock).
 # EXPECT_TESTS 4243 -> 4256 (2026-12-21, out of plan, with Rich), no new file: `ai/capable.test.ts` +7 (several fallbacks in
 # order, the one that may not answer left out), `ai/gateway-models.test.ts` +3 and `config.test.ts` +3 (an entry's options).
-EXPECT_TESTS=4256
-EXPECT_FILES=253
+# EXPECT_TESTS 4256 -> 4466 and EXPECT_FILES 253 -> 263 (2026-12-22, the better-apps branch). Ten new files: six in `packages/kits`
+# (174: signin.test 67, live.test 64, kits.test 23, optional.test 10, skeleton-boot.test 6, kits-lock.test 4), `source/stdin.test.ts` 8,
+# `source/spawn-failure.test.ts` 2, github-fake's `git-http-early-exit.test.ts` 1, `runtime/docker/driver.test.ts`; the rest in files that
+# existed. COUNTED, not yet run whole: `vitest list --project unit --project packages --project admin-ui --json`, its entries and files.
+# `packages/kits/live/live.mongo.test.ts` is not among them: the docker tier runs it, on a MongoDB it starts.
+# 4466 -> 4476 and 263 -> 265 (the same day, the same branch): a build that cannot start (`runtime/docker/builder-spawn.test.ts`,
+# github-fake's `git-http-no-start.test.ts`) and one more in `packages/kits`. RUN: 3581 in the unit tier, 895 in the other two.
+EXPECT_TESTS=4476
+EXPECT_FILES=265
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.
 # EXPECT_DOCTOR 22 -> 23 (2026-10-15, the load rehearsal plan's sitting 2, Task 2): the load generator's image,

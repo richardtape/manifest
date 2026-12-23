@@ -2318,3 +2318,10 @@ Same rule: each answer is Rich's own, given in this session to the context, opti
        6,000 for a class or the public, 12,000 for a large course; 6,000 in sandbox and staging. A class may share one address." §20's
        bullet and §24's row now say it. The cost he accepted: one hostile address can send ten to twenty times as much to that app.
     2. Our own packages go to public npm, and he publishes them: `ubc-manifest-signin`, `ubc-manifest-live`, `ubc-web-components`.
+    3. The skills and toolkits plan, revised to one catalogue of toolkits, components and skills: approved with its four
+       recommendations ("yes to all four"): `good-pages` dropped; the components' direction B as the second look, `own-style` kept;
+       after the comparison with pi, up to 30 USD; spec action A's new words, applied when that plan is carried out.
+    4. Licences: `ubc-manifest-live` MIT, `ubc-manifest-signin` GPL-3.0-only (it is built on `passport-ubcshib`, which is), the
+       holder "The University of British Columbia, Learning Technology Innovation Centre".
+    5. Three faults that could end the control plane, mended on the same branch: git exiting early, git not starting, and a build
+       that cannot start ("yes, fix the git crash on your platform branch"; the build's with "yes to all four").

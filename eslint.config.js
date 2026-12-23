@@ -141,4 +141,40 @@ export default tseslint.config(
       ],
     },
   },
+  // What our two npm packages may import: what each declares in its package.json, node:
+  // builtins and its own files. A browser file, its own files alone. packages/kits/kits.test.ts
+  // is the other half — it reads the packed tarball and sees `import()`, which this rule does not.
+  // Flat packages, so `./` and never `..`, at the start or further in (`./../../x`).
+  ...[
+    {
+      files: ['packages/kits/signin/**/*.{js,ts}'],
+      only: 'express-session$|connect-mongo$|passport$|passport-ubcshib$|express$|mongodb$|node:|\\./(?!(.*/)?\\.\\.(/|$))',
+    },
+    {
+      files: ['packages/kits/live/**/*.{js,ts}'],
+      ignores: ['packages/kits/live/browser.{js,d.ts}'],
+      only: 'express$|mongodb$|node:|\\./(?!(.*/)?\\.\\.(/|$))',
+    },
+    {
+      files: ['packages/kits/live/browser.{js,d.ts}'],
+      only: '\\./(?!(.*/)?\\.\\.(/|$))',
+    },
+  ].map(({ files, ignores = [], only }) => ({
+    files,
+    ignores: [...ignores, 'packages/kits/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: `^(?!${only})`,
+              message:
+                'A published package imports only what it declares, node: builtins (not in a browser file) and its own ./ files.',
+            },
+          ],
+        },
+      ],
+    },
+  })),
 )

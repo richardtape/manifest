@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { afterAll, describe, expect, it } from 'vitest'
+import { installSignin } from './testing.js'
 
 /**
  * THE BLUEPRINT'S OWN FILE, loaded and executed rather than restated — a copy of
@@ -9,11 +14,24 @@ import { describe, expect, it } from 'vitest'
  * is deliberately outside this package's `rootDir`, so `tsc` neither can nor
  * should typecheck it. The cast below is the one place its shape is asserted, and
  * every test in this file would fail if the real module did not match it.
+ *
+ * Loaded from a copy laid out as an app has it: the skeleton's file re-exports the installed package
+ * `ubc-manifest-signin`, and the skeleton itself has no `node_modules` to find that in.
  */
-const BRIDGE = new URL(
-  '../../../../blueprints/node-ts-mongo/skeleton/auth/attributes.js',
-  import.meta.url,
-).href
+const app = await mkdtemp(join(tmpdir(), 'mf-attribute-bridge-'))
+afterAll(() => rm(app, { recursive: true, force: true }))
+await cp(
+  fileURLToPath(
+    new URL(
+      '../../../../blueprints/node-ts-mongo/skeleton/auth/attributes.js',
+      import.meta.url,
+    ),
+  ),
+  join(app, 'auth/attributes.js'),
+)
+await writeFile(join(app, 'package.json'), '{ "type": "module" }\n')
+await installSignin(app)
+const BRIDGE = pathToFileURL(join(app, 'auth/attributes.js')).href
 
 const { OID, bridge, puid } = (await import(BRIDGE)) as {
   /**

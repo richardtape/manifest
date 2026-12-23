@@ -2650,13 +2650,13 @@ restarts every container on the machine, so it is a person's call rather than a 
   in the container's memory. **P4c fixed both.** Since sitting 3 the new container starts beside the
   one serving, is proved ready from inside the edge, and only then takes the route with one in-place
   `PATCH`; since sitting 7 (2026-09-16) `node-ts-mongo@1` keeps sessions in the app's own Mongo
-  (`skeleton/auth/session.js`). `make demo-redeploy` is **24 of 24 green**, run three times on
+  (`session.js` in the installed `ubc-manifest-signin`). `make demo-redeploy` is **24 of 24 green**, run three times on
   2026-09-16 and once from a `make reset` machine: nobody signed out, every question answered by an
   instance, every request in every redeploy window answered by the app. **Three limits remain, all
   deliberate** (the plan's *What this plan does not build*): **an app generated from the skeleton
   BEFORE 2026-09-16 still keeps sessions in memory** and signs everyone out until it mounts
-  `sessionMiddleware(client)` from `auth/session.js`; **a sign-in under way at the IdP when the
-  route moves fails once**, because `passport-ubcshib` keeps its SAML request ids in memory; and an
+  `sessionMiddleware(client)` from `ubc-manifest-signin/session.js`; **in an app made before 2026-10-14, a sign-in
+  under way at the IdP when the route moves fails once** (later ones keep its request id in the app's Mongo); and an
   edge configuration reload can reset about one connection in 300 (R1). **Do not "clean up" an
   instance through the driver's `destroyInstance`:** it removes the route by hostname, which the live
   instance shares.
@@ -2667,7 +2667,7 @@ restarts every container on the machine, so it is a person's call rather than a 
   `ensureInstance` and nothing destroyed what the last release left. **Since P4c sitting 6
   (2026-09-15) a redeploy through the control plane retires what it replaced**: the old instance
   drains until the edge holds nothing in flight to it (at most `MANIFEST_DRAIN_TIMEOUT_MS`,
-  120 s), and is then removed with its `-files` volume and its AI key — and the first P4c redeploy
+  120 s; 5 s when the app is switched off or a rehearsal is taken down), and is then removed with its `-files` volume and its AI key — and the first P4c redeploy
   of an app reaps every older container it left too (R7). What is still not reaped: anything a
   crashed control plane left for an app nobody redeploys, and containers the Docker tier's tests
   leave. Fleet-wide reaping belongs to §11's reconciliation loop, which is Phase 4 (D10). **P4c's

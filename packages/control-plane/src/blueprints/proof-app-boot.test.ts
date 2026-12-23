@@ -24,12 +24,14 @@ const run = promisify(execFile)
  * WHY STUB LIBRARIES, IN A CHILD PROCESS — `session-component.test.ts`'s reasons: the file is
  * app-side ESM outside this package whose imports resolve from a tree with no
  * `node_modules`, and the variables are read once, at import, so each environment needs a
- * fresh process. The stubs stand in for Express, Passport, Mongo and the blueprint's three
- * components, and record what the module asked of them; nothing listens and nothing
- * connects. Whether the real app then serves a person is `make demo-identity`'s.
+ * fresh process. The stubs stand in for Express, the sign-in package, Mongo and the blueprint's
+ * two components, and record what the module asked of them; nothing listens and nothing
+ * connects. The starter with the real Express and sign-in is `packages/kits/skeleton-boot.test.ts`'s,
+ * and whether the real app then serves a person is `make demo-identity`'s.
  */
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const PROOF_APP = join(REPO_ROOT, 'blueprints/node-ts-mongo/starters/proof-app')
+const SKELETON = join(REPO_ROOT, 'blueprints/node-ts-mongo/skeleton')
 
 /** Each stub records into `globalThis.__proofApp`, which the runner creates first. */
 const STUBS: Record<string, string> = {
@@ -52,7 +54,9 @@ export default function express() {
 express.json = passthrough
 express.urlencoded = passthrough
 express.static = passthrough`,
-  passport: `export default { initialize: () => () => {}, session: () => () => {} }`,
+  'ubc-manifest-signin': `export function createSignin() {
+  return { mount() {} }
+}`,
   mongodb: `export class MongoClient {
   constructor(uri) {
     globalThis.__proofApp.mongoUri = uri
@@ -68,12 +72,6 @@ express.static = passthrough`,
 
 /** The blueprint's components, which the starter imports from paths the skeleton supplies. */
 const COMPONENTS: Record<string, string> = {
-  'auth/ubcshib.js': `export function configureCwl() {
-  return { login() {}, callback() {}, logout: () => () => {} }
-}`,
-  'auth/session.js': `export function sessionMiddleware() {
-  return () => {}
-}`,
   'errors.js': `export function errorHandler() {}`,
   'ai/llm.js': `export function configureAi() {}
 export function endUserId(puid) {
@@ -136,6 +134,7 @@ describe('the proof-app starter reads COURSE_CODE at startup', () => {
   beforeAll(async () => {
     app = await mkdtemp(join(tmpdir(), 'mf-proof-app-boot-'))
     await cp(join(PROOF_APP, 'server.js'), join(app, 'server.js'))
+    await cp(join(SKELETON, 'config'), join(app, 'config'), { recursive: true })
     await writeFile(join(app, 'package.json'), '{ "type": "module" }\n')
     await writeFile(join(app, 'run.mjs'), RUNNER)
     for (const [path, source] of Object.entries(COMPONENTS)) {

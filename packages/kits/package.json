@@ -1,0 +1,10 @@
+{
+  "name": "@manifest/kits",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The tests of the packages every app installs. Not published.",
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.declarations.json"
+  }
+}

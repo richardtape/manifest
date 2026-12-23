@@ -1,0 +1,46 @@
+{
+  "name": "ubc-manifest-live",
+  "version": "0.1.0",
+  "description": "Live updates for an app built on Manifest.",
+  "license": "MIT",
+  "author": "The University of British Columbia, Learning Technology Innovation Centre",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/richardtape/manifest.git",
+    "directory": "packages/kits/live"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./browser.js": {
+      "types": "./browser.d.ts",
+      "default": "./browser.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "browser.js",
+    "index.d.ts",
+    "browser.d.ts",
+    "README.md",
+    "SKILL.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "express": "^4.22.3",
+    "mongodb": "^7.10.1"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.25",
+    "express": "4.22.3",
+    "mongodb": "7.10.1"
+  }
+}

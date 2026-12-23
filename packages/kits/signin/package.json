@@ -1,0 +1,64 @@
+{
+  "name": "ubc-manifest-signin",
+  "version": "0.1.0",
+  "description": "CWL sign-in and roles for an app built on Manifest.",
+  "license": "GPL-3.0-only",
+  "author": "The University of British Columbia, Learning Technology Innovation Centre",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/richardtape/manifest.git",
+    "directory": "packages/kits/signin"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./attributes.js": {
+      "types": "./attributes.d.ts",
+      "default": "./attributes.js"
+    },
+    "./session.js": {
+      "types": "./session.d.ts",
+      "default": "./session.js"
+    },
+    "./ubcshib.js": {
+      "types": "./ubcshib.d.ts",
+      "default": "./ubcshib.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "attributes.js",
+    "attributes.d.ts",
+    "helpers.js",
+    "session.js",
+    "session.d.ts",
+    "ubcshib.js",
+    "ubcshib.d.ts",
+    "SKILL.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "connect-mongo": "6.0.0",
+    "express-session": "1.19.0",
+    "passport": "0.7.0",
+    "passport-ubcshib": "0.1.7"
+  },
+  "peerDependencies": {
+    "express": "^4.22.3",
+    "mongodb": "^7.10.1"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.25",
+    "express": "4.22.3",
+    "mongodb": "7.10.1"
+  }
+}

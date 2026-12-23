@@ -7,18 +7,21 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { scaled } from '../test-timeouts.js'
+import { installSignin } from './testing.js'
 
 const run = promisify(execFile)
 
 /**
  * `node-ts-mongo@1`'s SESSION COMPONENT — `skeleton/auth/session.js` — run, and asked
- * what it hands the two libraries it wires together (P4c Task 10).
+ * what it hands the two libraries it wires together (P4c Task 10). Since 2026-12-22 that file
+ * re-exports the installed package `ubc-manifest-signin`, which holds the code; both are laid out
+ * here as an app has them.
  *
  * WHY IT MATTERS. The platform replaces an app's container on every deploy (§11
  * Redeploys), so a session held in the process signs every user out each time —
  * measured 2026-09-15, the first request to the new container answered 401. This
  * module moves sessions into the app's own Mongo, and §20 makes it a security
- * multiplier: it is copied into every generated application.
+ * multiplier: it is in every generated application.
  *
  * WHY STUB LIBRARIES, IN A CHILD PROCESS. The module is app-side ESM outside this
  * package, and its imports resolve from the skeleton, which has no `node_modules`;
@@ -92,6 +95,7 @@ describe("node-ts-mongo@1's session component (§11 Redeploys, §8)", () => {
     await cp(join(SKELETON, 'auth/session.js'), join(app, 'auth/session.js'), {
       recursive: true,
     })
+    await installSignin(app)
     await writeFile(join(app, 'package.json'), '{ "type": "module" }\n')
     await writeFile(join(app, 'run.mjs'), RUNNER)
     for (const [name, source] of Object.entries(STUBS)) {
@@ -171,7 +175,7 @@ describe("node-ts-mongo@1's session component (§11 Redeploys, §8)", () => {
       // scan passes while every app silently signs its cookies with the same string.
       const { SESSION_SECRET: _omitted, ...rest } = injected()
       const result = await runApp(rest)
-      expect(result.error).toBe('SESSION_SECRET is required and was not injected (§8)')
+      expect(result.error).toBe('SESSION_SECRET is required and was not injected')
       expect(result.madeBy).toBeUndefined()
     },
     scaled(30_000),
@@ -181,7 +185,7 @@ describe("node-ts-mongo@1's session component (§11 Redeploys, §8)", () => {
     'REFUSES an EMPTY SESSION_SECRET, which is not a secret',
     async () => {
       const result = await runApp({ ...injected(), SESSION_SECRET: '' })
-      expect(result.error).toBe('SESSION_SECRET is required and was not injected (§8)')
+      expect(result.error).toBe('SESSION_SECRET is required and was not injected')
     },
     scaled(30_000),
   )
@@ -191,7 +195,7 @@ describe("node-ts-mongo@1's session component (§11 Redeploys, §8)", () => {
     async () => {
       const { MONGODB_DB_NAME: _omitted, ...rest } = injected()
       const result = await runApp(rest)
-      expect(result.error).toBe('MONGODB_DB_NAME is required and was not injected (§8)')
+      expect(result.error).toBe('MONGODB_DB_NAME is required and was not injected')
       expect(result.madeBy).toBeUndefined()
     },
     scaled(30_000),
@@ -200,23 +204,24 @@ describe("node-ts-mongo@1's session component (§11 Redeploys, §8)", () => {
 
 describe('there is ONE copy of session handling (§20)', () => {
   /**
-   * Both apps that run on this platform mount the blueprint's module and neither
-   * configures express-session itself. Anchored at a line start, so a COMMENTED-OUT
+   * Both apps the blueprint ships use the one component and neither configures express-session
+   * itself: each has it through `createSignin(...).mount(app)`, whose half
+   * `packages/kits/signin/signin.test.ts` holds. Anchored at a line start, so a COMMENTED-OUT
    * import cannot satisfy the first assertion or trip the second — the trap
    * `spec/injection-drift.test.ts` strips comments for.
    */
   for (const [name, file] of [
-    ["the skeleton's server.js", join(SKELETON, 'server.js')],
-    ["the proof app's server.js", join(PROOF_APP, 'server.js')],
+    ["the skeleton's", join(SKELETON, 'server.js')],
+    ["the proof app's", join(PROOF_APP, 'server.js')],
   ] as const) {
-    it(`${name} mounts sessionMiddleware and does not import express-session`, () => {
+    it(`${name} server.js mounts createSignin's and wires no session or passport of its own`, () => {
       expect(existsSync(file)).toBe(true)
       const source = readFileSync(file, 'utf8')
-      expect(source).toMatch(
-        /^import \{[^}]*\bsessionMiddleware\b[^}]*\} from '\.\/auth\/session\.js'/m,
+      expect(source).toMatch(/^import \{ createSignin \} from 'ubc-manifest-signin'/m)
+      expect(source).toMatch(/^signin\.mount\(app\)/m)
+      expect(source).not.toMatch(
+        /^import [^\n]*from '(express-session|passport|\.\/auth\/[^']*)'/m,
       )
-      expect(source).toMatch(/^app\.use\(sessionMiddleware\(client\)\)/m)
-      expect(source).not.toMatch(/^import [^\n]*from 'express-session'/m)
     })
   }
 })

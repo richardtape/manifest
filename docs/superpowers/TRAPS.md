@@ -1390,7 +1390,8 @@ it belongs among the traps the next sitting is most likely to hit.
   s — every red `Test timed out in 5000ms`, plus one follow-on `SLUG_TAKEN` from a timed-out test's leftover
   row. The Docker tier's 120 s timeouts tolerate it far better. Rich runs calls on this machine; when the
   load is high, wait or ask, and never commit on a run you could not trust.
-- **THE EDGE RATE-LIMITS EVERY ROUTE AT 600 REQUESTS A MINUTE PER CLIENT IP, AND A TEST'S OWN REQUEST LOOP
+- **THE EDGE RATE-LIMITS EVERY ROUTE PER CLIENT IP — 600 REQUESTS A MINUTE THEN; NOW 6,000 IN SANDBOX AND STAGING, AND BY
+  AUDIENCE IN PRODUCTION (`rateLimitFor`, `releases/shape.ts`) — AND A TEST'S OWN REQUEST LOOP
   CAN HIT IT** (P6b sitting 3, F16). `routing/caddy.ts` sets it on every route since P3. A loop faster than
   about ten a second is answered **`429` with no `X-Manifest-Instance` header** once it has sent 600 —
   which is neither a 5xx nor the wildcard, so a test counting those sees nothing wrong and fails on
@@ -2654,7 +2655,8 @@ rewrite the host before committing — Task 17's 33 and 35 entries were.
 faculty-ready plan's sitting 7, Task 11). `blueprints/registry.ts:141` reads `skeleton/` as text into the registry when the control plane
 starts, and a new project is seeded from that copy. A negative control that removed the logout verify from
 `blueprints/node-ts-mongo/skeleton/auth/ubcshib.js` and ran `make demo-faculty-ready` WITHOUT a restart stayed GREEN: the app it built still
-held the verify (`docker exec <app> grep -c 'done(null, null)' /app/auth/ubcshib.js` → 1). With a restart it went red at exactly the two
+held the verify (`docker exec <app> grep -c 'done(null, null)' /app/auth/ubcshib.js` → 1; the code is now in
+`/app/node_modules/ubc-manifest-signin/ubcshib.js`, and a grep of the old path finds nothing). With a restart it went red at exactly the two
 `status:Success` checks. **Restart the control plane after any change under `blueprints/`** — a control, a pin move, a knowledge-pack edit.
 
 **NODE 24 NAMES ITS MAIN THREAD `MainThread`, SO `/proc/<pid>/comm` OF AN APP'S NODE NEVER READS `node`** (2026-10-03, the faculty-ready plan's

@@ -423,6 +423,13 @@ async function agentPhase(): Promise<void> {
     guide.markdown.includes('createCommit') && guide.markdown.includes('baseCommit'),
     guide.markdown.slice(0, 200),
   )
+  // The guide is where an agent starts, and it is what sends the agent to the pack. The pack does not
+  // point back: the builder that also reads it can call no API.
+  checks.ok(
+    'and sends the agent to the blueprint’s knowledge pack',
+    guide.markdown.includes('getKnowledgePack'),
+    guide.markdown.slice(0, 200),
+  )
   const pack = unwrap(
     await client.GET('/v1/blueprints/{blueprintRef}/knowledge-pack', {
       params: { path: { blueprintRef: BLUEPRINT } },
@@ -430,8 +437,9 @@ async function agentPhase(): Promise<void> {
     'getKnowledgePack',
   )
   checks.ok(
-    'the knowledge pack points at the API’s own guide',
-    pack.files.some((f) => f.content.includes('GET /v1/docs/agents')),
+    'the knowledge pack says how an app is written, and has the sign-in piece’s guide',
+    pack.files[0]?.path === 'AGENTS.md' &&
+      pack.files.some((f) => f.path === 'pieces/signin/SKILL.md'),
     pack.files.map((f) => f.path).join(', '),
   )
   // The guide's own function: the tree at main, and one file at the commit it was read at.

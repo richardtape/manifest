@@ -1,0 +1,428 @@
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
+import { createServer, type AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { scaled } from '../control-plane/src/test-timeouts.js'
+
+/**
+ * The skeleton's own `server.js`, STARTED as its container starts it (`node server.js`), with
+ * `ubc-manifest-signin` installed and the real Express, sessions and passport. And the proof-app
+ * starter laid over it, as a project made from that starter has it.
+ *
+ * And each package's guide, its own code lifted out of SKILL.md into that server.js: an agent copies
+ * it as it stands, so it must start there and do what it says.
+ *
+ * Stood in for: the MongoDB driver, which here keeps what it is given in an array, and the AI toolkit,
+ * which an app with no models never calls. The real ones, in a real container, are
+ * `node-ts-mongo.docker.test.ts`'s.
+ */
+const SIGNIN = fileURLToPath(new URL('./signin/', import.meta.url))
+const LIVE = fileURLToPath(new URL('./live/', import.meta.url))
+const SKELETON = fileURLToPath(
+  new URL('../../blueprints/node-ts-mongo/skeleton/', import.meta.url),
+)
+const STARTER = fileURLToPath(
+  new URL('../../blueprints/node-ts-mongo/starters/proof-app/', import.meta.url),
+)
+const STUBS: Record<string, string> = {
+  mongodb: `const kept = new Map(Object.entries(JSON.parse(process.env.STUB_KEPT ?? '{}')))
+const waiting = new Set()
+const wake = () => { for (const go of waiting) go() }
+function collection(name) {
+  if (!kept.has(name)) kept.set(name, [])
+  const docs = kept.get(name)
+  return {
+    createIndex: async () => {},
+    options: async () => ({ capped: true }),
+    findOne: async ({ _id }) => docs.find((doc) => doc._id === _id) ?? null,
+    insertOne: async (doc) => {
+      const _id = doc._id ?? { equals(other) { return other === this } }
+      docs.push({ ...doc, _id })
+      wake()
+      return { insertedId: _id }
+    },
+    updateOne: async () => ({ matchedCount: 1 }),
+    findOneAndUpdate: async ({ _id }) => { docs.push({ _id, added: true }); return null },
+    deleteOne: async () => ({ deletedCount: 0 }),
+    find: (_filter, options) => {
+      if (!options?.tailable) return { toArray: async () => [...docs] }
+      let next = 0
+      let closed = false
+      return {
+        closed: false,
+        async tryNext() {
+          if (next === docs.length && !closed) await new Promise((go) => waiting.add(go))
+          if (closed) throw new Error('closed')
+          return docs[next++] ?? null
+        },
+        async close() { closed = true; wake() },
+      }
+    },
+  }
+}
+export class MongoClient {
+  async connect() {}
+  async close() {}
+  db() {
+    return {
+      command: async () => ({ ok: 1 }),
+      createCollection: async () => {},
+      collection,
+    }
+  }
+}`,
+  'ubc-genai-toolkit-llm': 'export default { LLMModule: class {} }',
+}
+const LIMIT = scaled(30_000)
+
+let app: string
+let proofApp: string
+let running: ChildProcess | undefined
+const made: string[] = []
+
+beforeAll(async () => {
+  app = await realpath(await mkdtemp(join(tmpdir(), 'mf-skeleton-boot-')))
+  await cp(SKELETON, app, { recursive: true })
+  const modules = join(app, 'node_modules')
+  await cp(SIGNIN, join(modules, 'ubc-manifest-signin'), {
+    recursive: true,
+    filter: (from) => !/node_modules|\.test\.ts$/.test(from.slice(SIGNIN.length)),
+  })
+  for (const name of [
+    'express',
+    'express-session',
+    'connect-mongo',
+    'passport',
+    'passport-ubcshib',
+  ])
+    await symlink(await realpath(join(SIGNIN, 'node_modules', name)), join(modules, name))
+  for (const [name, source] of Object.entries(STUBS)) {
+    await mkdir(join(modules, name))
+    await writeFile(
+      join(modules, name, 'package.json'),
+      '{ "type": "module", "main": "index.js" }',
+    )
+    await writeFile(join(modules, name, 'index.js'), source)
+  }
+  await writeFile(join(app, 'idp.crt'), 'never read by these requests')
+
+  proofApp = await realpath(await mkdtemp(join(tmpdir(), 'mf-proof-app-')))
+  await cp(app, proofApp, { recursive: true, verbatimSymlinks: true })
+  await cp(STARTER, proofApp, { recursive: true })
+})
+afterEach(() => running?.kill())
+afterAll(async () => {
+  for (const each of [app, proofApp, ...made])
+    await rm(each, { recursive: true, force: true })
+})
+
+async function freePort(): Promise<number> {
+  const probe = createServer()
+  await new Promise<void>((ready) => probe.listen(0, '127.0.0.1', ready))
+  const { port } = probe.address() as AddressInfo
+  await new Promise((closed) => probe.close(closed))
+  return port
+}
+
+/** Starts it with exactly this environment, and answers how to ask it things. */
+async function boot(extra: Record<string, string>, cwd = app) {
+  const port = await freePort()
+  running = spawn(process.execPath, ['server.js'], {
+    cwd,
+    env: {
+      MANIFEST_ENV: 'staging',
+      MANIFEST_APP_URL: 'https://chem-labs.example.invalid',
+      MANIFEST_PROJECT_SLUG: 'chem-labs',
+      PORT: String(port),
+      MONGODB_URI: 'mongodb://unused.example.invalid',
+      MONGODB_DB_NAME: 'chem_labs_staging',
+      SESSION_SECRET: 's'.repeat(48),
+      ...extra,
+    },
+  })
+  let said = ''
+  await new Promise<void>((listening, failed) => {
+    running!.stdout!.on('data', (chunk) => {
+      said += chunk
+      if (/"msg":"(proof app )?listening"/.test(said)) listening()
+    })
+    running!.stderr!.on('data', (chunk) => (said += chunk))
+    running!.once('exit', () => failed(new Error(said)))
+  })
+  const at = `http://127.0.0.1:${port}`
+  const ask = async (path: string, init: RequestInit = {}) => {
+    const answer = await fetch(at + path, { redirect: 'manual', ...init })
+    return {
+      status: answer.status,
+      location: answer.headers.get('location'),
+      body: await answer.text(),
+    }
+  }
+  return Object.assign(ask, { at })
+}
+
+/** The code of a guide, as it stands: its `js` blocks, in order. */
+async function guideOf(kit: string): Promise<string[]> {
+  const guide = await readFile(join(kit, 'SKILL.md'), 'utf8')
+  return [...guide.matchAll(/^```js\n([\s\S]*?)^```$/gm)].map(([, code]) => code!)
+}
+
+/** `text`, which must be there exactly once, replaced: else the guide and the skeleton have parted. */
+function swap(source: string, text: string, by: string): string {
+  expect(source.split(text), text).toHaveLength(2)
+  return source.replace(text, () => by)
+}
+
+/** A copy of the app whose server.js is `change`d. */
+async function appWith(change: (source: string) => string): Promise<string> {
+  const copy = await realpath(await mkdtemp(join(tmpdir(), 'mf-guide-')))
+  made.push(copy)
+  await cp(app, copy, { recursive: true, verbatimSymlinks: true })
+  const server = join(copy, 'server.js')
+  await writeFile(server, change(await readFile(server, 'utf8')))
+  return copy
+}
+const BEFORE = '\napp.use(errorHandler)\n'
+
+const cwl = () => ({
+  SAML_ENVIRONMENT: 'LOCAL',
+  SAML_ISSUER: 'https://manifest.example.invalid/sp/chem-labs/staging',
+  SAML_CALLBACK_URL: 'https://chem-labs.example.invalid/auth/ubcshib/callback',
+  SAML_ENTRY_POINT: 'https://idp.example.invalid/sso',
+  SAML_LOGOUT_URL: 'https://idp.example.invalid/slo',
+  SAML_IDP_METADATA_URL: 'https://idp.example.invalid/metadata',
+  SAML_IDP_CERT_PATH: join(app, 'idp.crt'),
+})
+
+it(
+  'starts for an app with CWL: /healthz before any sign-in, and sign-in at the registered paths',
+  async () => {
+    const ask = await boot(cwl())
+    expect(await ask('/healthz')).toMatchObject({
+      status: 200,
+      body: '{"status":"ok","mongo":true}',
+    })
+    expect(JSON.parse((await ask('/')).body)).toMatchObject({
+      app: 'chem-labs',
+      auth: 'cwl',
+    })
+    expect(await ask('/me')).toMatchObject({
+      status: 401,
+      body: '{"error":"not signed in"}',
+    })
+    expect((await ask('/login')).location).toMatch(
+      /^https:\/\/idp\.example\.invalid\/sso\?SAMLRequest=/,
+    )
+    expect((await ask('/auth/logout')).location).toBe(
+      'https://idp.example.invalid/slo?ReturnTo=https%3A%2F%2Fchem-labs.example.invalid',
+    )
+    // The form reaches the SAML library, which refuses it: without the parser it would never see one.
+    const posted = await ask('/auth/ubcshib/callback', {
+      method: 'POST',
+      body: new URLSearchParams({ SAMLResponse: 'bm90IHhtbA==' }),
+    })
+    expect(posted).toMatchObject({
+      status: 500,
+      body: '{"error":"Something went wrong on our side. Please try again."}',
+    })
+  },
+  LIMIT,
+)
+
+it(
+  'starts for an app with no sign-in, which has none of those paths',
+  async () => {
+    const ask = await boot({})
+    expect((await ask('/healthz')).status).toBe(200)
+    expect(JSON.parse((await ask('/')).body)).toMatchObject({ auth: 'none' })
+    expect((await ask('/me')).status).toBe(401)
+    for (const path of ['/login', '/login/failed', '/auth/logout'])
+      expect((await ask(path)).status, path).toBe(404)
+  },
+  LIMIT,
+)
+
+it(
+  'does not start when config/staff.json is wrong, and says which line to mend',
+  async () => {
+    const file = join(app, 'config/staff.json')
+    await writeFile(file, '{ "puids": [12345678], "emails": [] }')
+    await expect(boot({})).rejects.toThrow('staff.puids must be a list of strings')
+    await writeFile(file, '{ "puids": [], "emails": [] }')
+  },
+  LIMIT,
+)
+
+it(
+  'starts the proof-app starter: its page and sign-in as before, and a form from another site refused',
+  async () => {
+    const ask = await boot(
+      {
+        ...cwl(),
+        COURSE_CODE: 'CHEM_121',
+        LLM_PROVIDER: 'openai',
+        LLM_ENDPOINT: 'http://models.example.invalid/v1',
+        LLM_API_KEY: 'unused',
+        LLM_DEFAULT_MODEL: 'default-chat',
+      },
+      proofApp,
+    )
+    expect((await ask('/healthz')).status).toBe(200)
+    expect((await ask('/')).body).toContain('<h1>Manifest proof application</h1>')
+    expect((await ask('/login')).location).toMatch(
+      /^https:\/\/idp\.example\.invalid\/sso\?SAMLRequest=/,
+    )
+    expect(await ask('/login/failed')).toMatchObject({
+      status: 401,
+      body: '{"error":"sign-in did not complete"}',
+    })
+    expect((await ask('/auth/logout')).location).toBe(
+      'https://idp.example.invalid/slo?ReturnTo=https%3A%2F%2Fchem-labs.example.invalid',
+    )
+
+    // The page's own form, and a script that is no browser, reach the app's own check.
+    const form = {
+      method: 'POST',
+      body: new URLSearchParams({ question: 'What is it?' }),
+    }
+    const notSignedIn = { status: 401, body: '{"error":"not signed in"}' }
+    expect(await ask('/api/me')).toMatchObject(notSignedIn)
+    for (const headers of [{ 'sec-fetch-site': 'same-origin' }, {}])
+      expect(await ask('/api/ask', { ...form, headers })).toMatchObject(notSignedIn)
+    // The same form on a sibling app's page does not.
+    for (const path of ['/api/ask', '/api/notes'])
+      expect(
+        await ask(path, { ...form, headers: { 'sec-fetch-site': 'same-site' } }),
+        path,
+      ).toMatchObject({
+        status: 403,
+        body: '{"error":"This has to be done from a page of this app."}',
+      })
+  },
+  LIMIT,
+)
+
+it(
+  'runs the sign-in guide’s own code: its routes let an owner in, and nobody who is not',
+  async () => {
+    const code = (await guideOf(SIGNIN)).join('\n')
+    const copy = await appWith((source) => swap(source, BEFORE, `\n${code}${BEFORE}`))
+    await writeFile(
+      join(copy, 'config/staff.json'),
+      '{ "puids": ["owner1"], "emails": [] }',
+    )
+    const session = (_id: string, ubcEduCwlPuid: string) => ({
+      _id,
+      session: JSON.stringify({
+        cookie: { path: '/' },
+        passport: { user: { profile: {}, user: { ubcEduCwlPuid } } },
+      }),
+    })
+    const ask = await boot(
+      {
+        ...cwl(),
+        STUB_KEPT: JSON.stringify({
+          sessions: [session('one', 'owner1'), session('two', 'student1')],
+          items: [{ _id: 1, name: 'Beaker' }],
+        }),
+      },
+      copy,
+    )
+    const as = (id: string) => ({
+      cookie: `connect.sid=${encodeURIComponent(
+        `s:${id}.${createHmac('sha256', 's'.repeat(48)).update(id).digest('base64').replace(/=+$/, '')}`,
+      )}`,
+    })
+    expect((await ask('/items')).status).toBe(401)
+    expect((await ask('/items', { headers: as('two') })).status).toBe(403)
+    expect(await ask('/items', { headers: as('one') })).toMatchObject({
+      status: 200,
+      body: '[{"_id":1,"name":"Beaker"}]',
+    })
+    const form = (headers = {}) => ({
+      method: 'POST',
+      body: new URLSearchParams({ email: 'ta@example.invalid' }),
+      headers,
+    })
+    expect((await ask('/helpers', form())).status).toBe(401)
+    expect((await ask('/helpers', form(as('two')))).status).toBe(403)
+    expect(await ask('/helpers', form(as('one')))).toMatchObject({
+      status: 302,
+      location: '/helpers',
+    })
+  },
+  LIMIT,
+)
+
+it('parses the live guide’s page code as a module', async () => {
+  const page = (await guideOf(LIVE))[2]!
+  expect(page).toContain("from '/live.js'")
+  const file = join(app, 'guide-page.mjs')
+  await writeFile(file, page)
+  // `--check` parses and runs nothing: the page's imports are a browser's.
+  await promisify(execFile)(process.execPath, ['--check', file])
+})
+
+it(
+  'runs the live guide’s own code: a page hears of a change, and SIGTERM ends the app by itself',
+  async () => {
+    const [routes, end] = await guideOf(LIVE)
+    // The one line that belongs inside a route of the app's own, and the one function it has to write.
+    const change = /^await live\.changed\(.*\)$/m.exec(routes!)![0]
+    const its = swap(
+      routes!,
+      change,
+      `app.post('/boards/:id/notes', async (req, res) => { ${change}; res.end() })
+const mayRead = async (_req, id) => id === '7'`,
+    )
+    // `app.listen(…)`: the skeleton's own call, its result kept.
+    const [kept, rest] = end!.split('app.listen(…)\n')
+    const copy = await appWith((source) =>
+      swap(
+        swap(source, BEFORE, `\n${its}${BEFORE}`),
+        '\napp.listen(',
+        `\n${kept}app.listen(`,
+      ).concat(rest!),
+    )
+    await cp(LIVE, join(copy, 'node_modules/ubc-manifest-live'), {
+      recursive: true,
+      filter: (from) => !/node_modules|\.test\.ts$/.test(from.slice(LIVE.length)),
+    })
+    const ask = await boot({}, copy)
+    expect((await ask('/live.js')).body).toContain('export function follow(')
+    expect((await ask('/boards/8/live')).status).toBe(403)
+    const page = await fetch(`${ask.at}/boards/7/live`)
+    expect(page.status).toBe(200)
+    const reader = page.body!.pipeThrough(new TextDecoderStream()).getReader()
+    let heard = ''
+    const hears = async (words: string) => {
+      while (!heard.includes(words)) {
+        const { value, done } = await reader.read()
+        if (done) throw new Error(`the stream ended: ${heard}`)
+        heard += value
+      }
+    }
+    expect((await ask('/boards/7/notes', { method: 'POST' })).status).toBe(200)
+    await hears('data: changed')
+    const ended = once(running!, 'exit')
+    running!.kill('SIGTERM')
+    expect(await ended).toEqual([0, null])
+    await reader.cancel().catch(() => {})
+  },
+  LIMIT,
+)

@@ -599,7 +599,69 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
     expect(agents.sha256).toBe(createHash('sha256').update(agents.content).digest('hex'))
   })
 
-  it('tells an agent that replaces server.js to keep the form parser CWL sign-in posts to — and the skeleton keeps it', async () => {
+  it('serves each piece’s guide in the pack, with an optional one’s package.json and lockfile, AGENTS.md first', async () => {
+    const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')!
+    expect(pack.map((f) => [f.path, f.mediaType])).toEqual([
+      ['AGENTS.md', 'text/markdown'],
+      ['optional/live/SKILL.md', 'text/markdown'],
+      // The contract's two media types: JSON is text, to a client that reads it as a file.
+      ['optional/live/package-lock.json', 'text/plain'],
+      ['optional/live/package.json', 'text/plain'],
+      ['pieces/signin/SKILL.md', 'text/markdown'],
+    ])
+    for (const file of pack) {
+      expect(file.sha256).toBe(createHash('sha256').update(file.content).digest('hex'))
+    }
+  })
+
+  it('names in AGENTS.md every piece’s guide the pack has, beside its package, and no other', async () => {
+    const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')!
+    const agents = pack.find((f) => f.path === 'AGENTS.md')!.content
+    // A row of *The pieces you build with*: | `package` | what it does | `guide` |
+    const rows = [...agents.matchAll(/^\| `(ubc-[a-z-]+)` \|.*\| `([^`]+)` \|$/gm)]
+    const guides = pack.map((f) => f.path).filter((path) => path.endsWith('/SKILL.md'))
+    expect(rows.map((row) => row[2]).sort()).toEqual(guides.sort())
+    for (const [, name, guide] of rows) {
+      const piece = guide!.split('/').at(-2)!
+      const { name: theirs } = JSON.parse(
+        await readFile(
+          join(BLUEPRINTS_ROOT, '../packages/kits', piece, 'package.json'),
+          'utf8',
+        ),
+      ) as { name: string }
+      expect(name, guide).toBe(theirs)
+    }
+  })
+
+  it('tells an agent changing an app made before the sign-in package to leave its own sign-in files', async () => {
+    const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')!
+    const agents = pack.find((f) => f.path === 'AGENTS.md')!.content
+    expect(agents).toMatch(
+      /without\s+`ubc-manifest-signin`\s+has\s+its\s+own\s+sign-in\s+files\s+in\s+`auth\/`,\s+which\s+stay\s+as\s+they\s+are/,
+    )
+    expect(agents).toMatch(
+      /Never\s+import\s+a\s+piece\s+`package\.json`\s+does\s+not\s+have/,
+    )
+    expect(agents).toMatch(/never\s+call\s+`configureCwl`\s+beside\s+it/)
+    expect(agents).toMatch(/`ubcEduCwlPuid`\s+is\s+the\s+only\s+stable\s+identifier/)
+  })
+
+  it('says how a good page works, each rule where a page can be checked against it', async () => {
+    const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')!
+    const agents = pack.find((f) => f.path === 'AGENTS.md')!.content
+    const section = /^## How a good page works\n([\s\S]*?)\n---$/m.exec(agents)?.[1] ?? ''
+    for (const rule of [
+      /One\s+main\s+thing\s+on\s+a\s+page/,
+      /The\s+control\s+used\s+most\s+comes\s+first/,
+      /what\s+an\s+empty\s+page,\s+a\s+save\s+and\s+a\s+failure\s+mean/,
+      /projector\s+fits\s+its\s+screen\s+without\s+scrolling/,
+      /phone\s+has\s+one\s+thing\s+to\s+answer/,
+      /keep\s+their\s+words,\s+their\s+focus\s+and\s+their\s+place/,
+    ])
+      expect(section).toMatch(rule)
+  })
+
+  it('tells an agent that replaces server.js to keep the form parser CWL sign-in posts to — and the skeleton and the starter keep it', async () => {
     // The authoring API plan's sitting 10, F1: a board that replaced `server.js` without
     // `express.urlencoded` signed nobody in, silently — SAML's HTTP-POST binding is a form, the
     // callback had no SAMLResponse, and passport sent every sign-in to /login/failed. A
@@ -609,16 +671,21 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
     expect(agents).toContain('app.use(express.urlencoded({ extended: false }))')
     expect(agents).toMatch(/replaces\s+`server\.js`\s+must\s+keep/)
     expect(agents).toMatch(/every\s+sign-in\s+fails\s+silently/)
-    const server = await readFile(
-      join(BLUEPRINTS_ROOT, 'node-ts-mongo/skeleton/server.js'),
-      'utf8',
-    )
-    const line = server.indexOf('app.use(express.urlencoded({ extended: false }))')
-    expect(line).toBeGreaterThan(-1)
-    // The comment says why, on the line above, where a person replacing the file reads it.
-    expect(server.slice(Math.max(0, line - 200), line)).toMatch(
-      /CWL sign-in posts a form/,
-    )
+    // Their parser comes with `signin.mount(app)` since 2026-12-22 (that it does, and ahead
+    // of the callback, is packages/kits/signin/signin.test.ts's), so what the file must keep is the
+    // mount, before every route.
+    for (const file of ['skeleton/server.js', 'starters/proof-app/server.js']) {
+      const server = await readFile(join(BLUEPRINTS_ROOT, 'node-ts-mongo', file), 'utf8')
+      const line = server.indexOf('\nsignin.mount(app)\n')
+      expect(line, file).toBeGreaterThan(-1)
+      expect(server.slice(0, line), file).not.toMatch(
+        /\bapp\.(use|get|post|put|patch|delete|all)\(/,
+      )
+      // The comment says why, just above, where a person replacing the file reads it.
+      expect(server.slice(Math.max(0, line - 500), line), file).toMatch(
+        /CWL sign-in posts a form: keep this before every route/,
+      )
+    }
   })
 
   it('tells an agent that every variable its code reads is injected or declared, and read at startup', async () => {

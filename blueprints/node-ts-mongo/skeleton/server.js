@@ -9,21 +9,19 @@
 // It contains NO Dockerfile and NO .npmrc. D13 makes the build definition the
 // blueprint's, and `assembleContext` writes both AFTER the app's tree, so a
 // committed copy is overwritten rather than honoured.
+import { readFileSync } from 'node:fs'
 import express from 'express'
-import passport from 'passport'
 import { MongoClient } from 'mongodb'
-import { configureCwl } from './auth/ubcshib.js'
-import { sessionMiddleware } from './auth/session.js'
+import { createSignin } from 'ubc-manifest-signin'
 import { AI_ENABLED, configureAi } from './ai/llm.js'
 import { errorHandler } from './errors.js'
 
 /**
  * §8's platform rows, each read as a literal `process.env.NAME`.
  *
- * In one block, and literally, for the reason auth/ubcshib.js gives: §16's
- * injection-contract drift test reads this file's SOURCE and compares the names
- * it finds against what `renderInjection` produces. A `process.env[name]` helper
- * would hide every one of them.
+ * In one block, and literally: §16's injection-contract drift test reads this
+ * file's SOURCE and compares the names it finds against what `renderInjection`
+ * produces. A `process.env[name]` helper would hide every one of them.
  *
  * NOTHING HERE HAS A FALLBACK. The platform owns these values (§8); a default
  * turns "Manifest did not inject it" into "the app quietly used something else",
@@ -72,25 +70,24 @@ const client = new MongoClient(
 )
 const db = () => client.db(required('MONGODB_DB_NAME'))
 
-// §8's AI rows, for an app that declared models. Configured HERE, at startup, for
-// configureCwl's reason: a missing or partial block fails the container's first
+// §8's AI rows, for an app that declared models. Configured HERE, at startup, as
+// sign-in is: a missing or partial block fails the container's first
 // boot rather than a person's first question. The import above is harmless for an
 // app with no models; ai/llm.js's `ask`, `askStreaming` and `embed` are what an
 // app's own routes call.
 if (AI_ENABLED) configureAi()
 
+// Who runs this app: `puids` are its owners, `emails` people they let in to help. An owner adds and
+// removes helpers while it runs, through `signin.helpers`.
+const staff = JSON.parse(readFileSync(new URL('./config/staff.json', import.meta.url), 'utf8'))
+const signin = createSignin({ client, staff })
+
 const app = express()
-// CWL sign-in posts a form: keep this before every route, or no sign-in completes.
-app.use(express.urlencoded({ extended: false }))
-// Sessions live in the app's OWN Mongo, not in this process: the platform replaces
-// this container on every deploy (§11 Redeploys), and a session held in memory signs
-// everybody out each time. `auth/session.js` reads SESSION_SECRET and MONGODB_DB_NAME
-// itself, with no fallback, and is the one copy of this configuration — the proof app
-// imports it too.
-app.use(sessionMiddleware(client))
-// Same reason: `secure: true` above is only honoured once Express believes the
-// request arrived over HTTPS, which it learns from the edge's X-Forwarded-Proto.
-app.set('trust proxy', 1)
+// CWL sign-in posts a form: keep this before every route, or no sign-in completes. It mounts the
+// form parser, the sessions (in the app's OWN Mongo, so a deploy signs nobody out) and, for an app
+// that declared CWL, /login, its callback, /login/failed and /auth/logout. Guard a route with
+// `signin.requireStaff` or `signin.requireOwner`; `signin.person(req)` is who is signed in.
+signin.mount(app)
 
 /**
  * The blueprint descriptor's `health_path`, and the platform probes it — the
@@ -110,36 +107,7 @@ app.get('/healthz', async (_req, res) => {
   }
 })
 
-if (CWL_ENABLED) {
-  app.use(passport.initialize())
-  app.use(passport.session())
-  // Every §8 SAML variable is read HERE, at startup — so a missing one fails the
-  // container's first boot rather than the first login.
-  const cwl = configureCwl(client)
-
-  app.get('/login', cwl.login)
-  // A POST: SAML's HTTP-POST binding is how the assertion comes back, and the
-  // path must be the one registered as the ACS URL — which the platform derived
-  // from `auth.callback` and injected as SAML_CALLBACK_URL. Change this path in
-  // manifest.yaml, never here.
-  app.post('/auth/ubcshib/callback', cwl.callback, (_req, res) => res.redirect('/'))
-  app.get('/login/failed', (_req, res) =>
-    res.status(401).json({ error: 'sign-in did not complete' }),
-  )
-  // `/auth/logout`, because that is `auth.logout`'s DEFAULT in §7's schema and
-  // therefore the `SingleLogoutService` location the platform writes into this
-  // app's `saml20_sp_remote` row. It served `/logout` until 2026-09-09, so every
-  // app generated from this blueprint that took the default advertised a logout
-  // endpoint it did not answer — invisible today because nothing initiates
-  // IdP-side single logout, and a 404 in front of a real person the moment
-  // anything does. Change it in manifest.yaml (`auth.logout`), never here.
-  // It is also where the IdP delivers its own LogoutRequest — `cwl.logout` answers both.
-  // Ends the IdP's session too, and comes back to this app's own base URL — §8 injects
-  // both, so neither origin is written down here.
-  app.get('/auth/logout', cwl.logout(required('MANIFEST_APP_URL')))
-}
-
-/** The signed-in user, bridged to friendly names by auth/attributes.js. */
+/** The signed-in user, bridged to friendly names (auth/attributes.js says which). */
 app.get('/me', (req, res) =>
   req.user ? res.json(req.user.user) : res.status(401).json({ error: 'not signed in' }),
 )

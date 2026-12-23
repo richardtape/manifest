@@ -54,6 +54,20 @@ export default defineWorkspace([
         'packages/mock/src/**/*.test.ts',
         // The D5 plan's Task 4: the GitHub fake, held to GitHub's own schemas.
         'packages/github-fake/src/**/*.test.ts',
+        // Our two npm packages, held to what they would publish. No database: each test packs,
+        // unpacks and imports under a temporary directory.
+        'packages/kits/**/*.test.ts',
+      ],
+      // `ubc-manifest-live` on a real MongoDB. This tier starts none, and no test here may skip itself, so
+      // the file is left out: the docker tier runs it, on a MongoDB of its own
+      // (runtime/docker/live-updates.docker.test.ts). By hand, set the variable. As above, setting
+      // `exclude` replaces vitest's defaults.
+      exclude: [
+        '**/node_modules/**',
+        '**/dist/**',
+        ...(process.env.MANIFEST_KITS_MONGO_URI
+          ? []
+          : ['packages/kits/live/live.mongo.test.ts']),
       ],
       testTimeout: SCALED.testTimeout,
       hookTimeout: SCALED.hookTimeout,

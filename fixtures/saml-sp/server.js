@@ -38,6 +38,8 @@ passport.use(
       // as the blueprint will read it.
       entryPoint: process.env.SAML_ENTRY_POINT,
       issuer: process.env.SAML_ISSUER,
+      // The entity id an assertion must be made for.
+      audience: process.env.SAML_ISSUER,
       callbackUrl: process.env.SAML_CALLBACK_URL,
       // MANDATORY. The strategy builds `cert: options.cert || (() => { throw })()`,
       // an IIFE evaluated at construction, so it throws unless a certificate is

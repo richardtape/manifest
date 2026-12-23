@@ -39,12 +39,18 @@ const run = promisify(execFile)
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const BLUEPRINTS_ROOT = join(REPO_ROOT, 'blueprints')
 const SKELETON = join(BLUEPRINTS_ROOT, 'node-ts-mongo/skeleton')
+/**
+ * `ubc-manifest-signin`: the sign-in the skeleton installs rather than carries (2026-12-22), where
+ * every SAML row and SESSION_SECRET are read. The blueprint's source in everything but its place, so
+ * it is read here as the skeleton's is.
+ */
+const SIGNIN_PACKAGE = join(REPO_ROOT, 'packages/kits/signin')
 
 /**
  * `process.env.NAME` and `process.env['NAME']`, which are the two forms the
  * skeleton is allowed to use. A helper doing `process.env[name]` is deliberately
  * NOT matched: it would hide every name from this comparison, which is why
- * `server.js` and `auth/ubcshib.js` each open with one literal block.
+ * `server.js` and the package's files each open with one literal block.
  */
 const ENV_READ = /process\.env(?:\.([A-Z][A-Z0-9_]*)|\['([A-Z][A-Z0-9_]*)'\])/g
 
@@ -111,8 +117,10 @@ async function jsFiles(dir: string): Promise<string[]> {
   const out: string[] = []
   for (const entry of entries) {
     const full = join(dir, entry.name)
-    // RECURSIVE. `auth/ubcshib.js` is where every SAML row is read, and a
-    // top-level-only walk would have found none of them and passed.
+    // RECURSIVE. `ai/llm.js` is where every AI row is read, and a top-level-only
+    // walk would have found none of them and passed. Not into what the package
+    // itself installs, which is not ours.
+    if (entry.name === 'node_modules') continue
     if (entry.isDirectory()) out.push(...(await jsFiles(full)))
     else if (entry.name.endsWith('.js')) out.push(full)
   }
@@ -120,9 +128,9 @@ async function jsFiles(dir: string): Promise<string[]> {
 }
 
 /** Every variable the blueprint's own source reads, with the file that reads it. */
-async function variablesReadBy(dir: string): Promise<Map<string, string>> {
+async function variablesReadBy(...dirs: string[]): Promise<Map<string, string>> {
   const found = new Map<string, string>()
-  for (const file of await jsFiles(dir)) {
+  for (const file of (await Promise.all(dirs.map(jsFiles))).flat()) {
     const text = executableSource(await readFile(file, 'utf8'))
     for (const match of text.matchAll(ENV_READ)) {
       const name = match[1] ?? match[2]!
@@ -253,7 +261,7 @@ async function pinnedLibrarySource(
 
 describe('injection-contract drift (§16)', () => {
   it('injects every variable the blueprint skeleton reads', async () => {
-    const read = await variablesReadBy(SKELETON)
+    const read = await variablesReadBy(SKELETON, SIGNIN_PACKAGE)
     const rendered = new Set(Object.keys(renderInjection(fullContext())))
     const missing = [...read.entries()].filter(
       ([name]) => !rendered.has(name) && !ALLOWED_UNSET.has(name),
@@ -282,7 +290,7 @@ describe('injection-contract drift (§16)', () => {
      * weakened that way. `fullContext()` declares no app-level `env:`, so
      * everything rendered here is the platform's.
      */
-    const read = await variablesReadBy(SKELETON)
+    const read = await variablesReadBy(SKELETON, SIGNIN_PACKAGE)
     const rendered = Object.keys(renderInjection(fullContext()))
     const unread = rendered.filter((n) => !read.has(n) && !PLATFORM_ONLY.has(n))
     expect(
@@ -298,12 +306,25 @@ describe('injection-contract drift (§16)', () => {
     expect(required.filter((n) => !read.has(n) && !PLATFORM_ONLY.has(n))).toEqual([])
   })
 
+  it('reads the sign-in package the skeleton names, where a variable nothing injects would show', async () => {
+    const { dependencies } = JSON.parse(
+      await readFile(join(SKELETON, 'package.json'), 'utf8'),
+    ) as { dependencies: Record<string, string> }
+    const { name, version } = JSON.parse(
+      await readFile(join(SIGNIN_PACKAGE, 'package.json'), 'utf8'),
+    ) as { name: string; version: string }
+    expect(dependencies[name]).toBe(version)
+    expect((await variablesReadBy(SIGNIN_PACKAGE)).get('SAML_ISSUER')).toMatch(
+      /^packages\/kits\/signin\//,
+    )
+  })
+
   it('reads the SP key row, which every environment now renders, sandbox too (FE-37)', async () => {
     // `SAML_PRIVATE_KEY_PATH` was the one §8 row required outside sandbox and optional
     // inside it, until the front-end's FE-37 (2026-09-28): every app's IdP row requires a
     // signed AuthnRequest, so a sandbox app with no key could never sign in. The
     // blueprint reads it, and still allows it to be absent (a defence, not the rule).
-    const read = await variablesReadBy(SKELETON)
+    const read = await variablesReadBy(SKELETON, SIGNIN_PACKAGE)
     expect(read.has('SAML_PRIVATE_KEY_PATH')).toBe(true)
     for (const kind of ['sandbox', 'staging', 'production'] as const)
       expect(renderInjection(fullContext(kind))).toHaveProperty('SAML_PRIVATE_KEY_PATH')

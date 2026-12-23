@@ -11,14 +11,14 @@ and **only step 8 proves the application knows who.** `make demo-ai` proves the
 third.
 
 It is generated from `node-ts-mongo@1` the way a faculty member's agent
-generates one: the blueprint supplies `auth/`, `ai/`, `package.json` and
-`package-lock.json` — §20 calls a blueprint a *security multiplier*, so its auth
-and AI components are written once and inherited — and this directory supplies
-`server.js`, `manifest.yaml` and `public/`. **There is deliberately no copy of
-`auth/` or `ai/` here**, and since P4b Task 16 **no copy of the end-user
-identifier** either: `server.js` imports `endUserId` from the blueprint. A forked
-copy drifts from the blueprint's silently, and a vulnerability fixed in one
-would live on in the other.
+generates one: the blueprint supplies `ai/`, `config/staff.json`, `package.json` and
+`package-lock.json`, which installs sign-in (`ubc-manifest-signin`) — §20 calls a
+blueprint a *security multiplier*, so sign-in and the AI component are written once
+and inherited — and this directory supplies `server.js`, `manifest.yaml` and
+`public/`. **There is deliberately no copy of sign-in or `ai/` here**, and since P4b
+Task 16 **no copy of the end-user identifier** either: `server.js` imports
+`endUserId` from the blueprint. A forked copy drifts from the blueprint's silently,
+and a vulnerability fixed in one would live on in the other.
 
 `fixtures/fixture-app/` is a different thing and stays trivial: it is P3's build
 target, and it declares no sign-on at all.
@@ -55,9 +55,12 @@ works. That is the platform's attribute-release control, visible from outside.
 A note is one document: `{ owner, text, createdAt }`.
 
 `owner` is `sha256(puid ‖ project ‖ environment)` — space-separated, in that
-order, computed by the blueprint's `ai/end-user.js`. **The database holds no UBC
-identifier**, so what this application stores does not identify a person on its
-own. That sentence is what its PIA will say.
+order, computed by the blueprint's `ai/end-user.js`. **A note holds no UBC
+identifier**, so it does not identify a person on its own.
+
+Signing in stores more, in the same database. A session holds what the IdP released
+about the person, `ubcEduCwlPuid`, name and `mail` included, until they sign out or
+eight hours pass without a visit. Its PIA must say both.
 
 `data.classification: medium` and `retention_days: 365` are the app's own
 declaration, and P6's `LaunchReadiness` is what will hold it to them.

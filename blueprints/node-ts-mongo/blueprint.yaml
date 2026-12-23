@@ -116,7 +116,7 @@ pinned_dependencies:
   # than reshaping it.
   ubc-genai-toolkit-llm: 0.7.4
   # P4c Task 10: sessions in the app's own Mongo, so a redeploy signs nobody out
-  # (skeleton/auth/session.js). 6.0.0 is the current release (published
+  # (session.js in ubc-manifest-signin, below). 6.0.0 is the current release (published
   # 2025-11-30, re-checked 2026-09-16) and the evidence for it is fit, not
   # recency: its peers are what this list already pins (express-session ^1.17.1
   # against 1.19.0, mongodb >=5.0.0 against 7.10.1), its engine floor is Node
@@ -125,3 +125,7 @@ pinned_dependencies:
   # debug and ms. `npm audit` of the lockfile measured the same five findings
   # before and after the addition, none of them in that closure.
   connect-mongo: 6.0.0
+  # Ours (packages/kits/signin): sign-in and roles, installed from public npm rather than copied into
+  # each app, so a fix to it reaches an app by a version. It brings nothing this list does not
+  # already pin: its own dependencies are these same versions, and a test holds them equal.
+  ubc-manifest-signin: 0.1.0

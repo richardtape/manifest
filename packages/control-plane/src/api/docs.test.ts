@@ -110,17 +110,22 @@ describe('the documentation, served (Decision 18)', () => {
   })
 
   /**
-   * THE KNOWLEDGE PACK POINTS AT THE GUIDE (the authoring API plan's Task 11, Step 7): an agent
-   * reading `node-ts-mongo@1`'s AGENTS.md is sent to `GET /v1/docs/agents` for how to drive the
-   * platform — so every page it names must be one the API serves, or the pointer is a dead end
-   * nothing else would notice.
+   * THE GUIDE POINTS AT THE KNOWLEDGE PACK, AND NOT THE OTHER WAY (2026-12-22; until then AGENTS.md
+   * sent its reader to `GET /v1/docs/agents`). The pack is also read by a builder that can call no
+   * API and add no package, so it gives neither instruction. An agent of somebody's own needs both,
+   * and starts at the agents guide: they are said there, once.
    */
-  it('the knowledge pack names only pages the API serves — the agents guide among them', async () => {
+  it('the agents guide says what an agent of one’s own needs, and the knowledge pack asks nothing its builder cannot do', async () => {
     const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')
     const agents = pack?.find((f) => f.path === 'AGENTS.md')?.content ?? ''
-    const named = [...agents.matchAll(/GET \/v1\/docs\/([a-z0-9-]+)/g)].map((m) => m[1]!)
-    expect(named).toContain('agents')
-    const docs = await loadApiDocs(DOCS_ROOT)
-    expect(named.filter((slug) => docs.page(slug) === undefined)).toEqual([])
+    expect(agents).toContain('manifest.yaml')
+    expect(agents).not.toMatch(/\/v1\/|package-lock\.json|npm (ci|install)/)
+
+    const guide = (await loadApiDocs(DOCS_ROOT)).page('agents')?.markdown ?? ''
+    const times = (said: RegExp) => [...guide.matchAll(said)].length
+    expect(times(/`getDoc` with the slug `agents`/g)).toBe(1)
+    expect(times(/`getKnowledgePack` for that blueprint/g)).toBe(1)
+    expect(times(/\*\*To add any other package\*\*, commit `package\.json`/g)).toBe(1)
+    expect(times(/`npm ci`/g)).toBe(1)
   })
 })

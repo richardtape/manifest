@@ -3,21 +3,18 @@
 // account for.
 //
 // It is generated from `node-ts-mongo@1` the way a faculty member's agent would
-// generate it: the blueprint's skeleton supplies `auth/`, `ai/`, `errors.js`, `package.json` and
-// `package-lock.json` — §20's "security multiplier", written once and inherited —
-// and this file replaces the skeleton's `server.js`. There is deliberately no
-// second copy of the auth component, the AI component or the end-user identifier
-// here: a forked one drifts from the blueprint's silently, and a vulnerability in
-// it would then be fixed in one place and live on in the other.
+// generate it: the blueprint's skeleton supplies `ai/`, `config/`, `errors.js`, `package.json`
+// and `package-lock.json`, which installs sign-in (`ubc-manifest-signin`) — §20's "security
+// multiplier", written once and inherited — and this file replaces the skeleton's
+// `server.js`. There is deliberately no second copy of sign-in, the AI component or the
+// end-user identifier here: a forked one drifts from the blueprint's silently, and a
+// vulnerability in it would then be fixed in one place and live on in the other.
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import express from 'express'
-import passport from 'passport'
 import { MongoClient } from 'mongodb'
-import { configureCwl } from './auth/ubcshib.js'
-// Sessions in this app's own Mongo — the BLUEPRINT's module, for the reason every other
-// import from the skeleton is one: a second copy of session handling drifts.
-import { sessionMiddleware } from './auth/session.js'
+import { createSignin } from 'ubc-manifest-signin'
 // The AI half. The BLUEPRINT's component, not the toolkit: that is where
 // `encoding_format: 'float'` and the namespaced end-user identifier live, and §20's
 // "the blueprint is a security multiplier" is only true while apps actually use it.
@@ -90,13 +87,18 @@ const notes = () => db().collection('notes')
 // student meeting it at their first question.
 configureAi()
 
+// Who runs this app, as the skeleton's `config/staff.json` has it. Nothing here is only for
+// staff, so nobody is named in it.
+const staff = JSON.parse(readFileSync(new URL('./config/staff.json', import.meta.url), 'utf8'))
+const signin = createSignin({ client, staff })
+
 const app = express()
+// CWL sign-in posts a form: keep this before every route, or no sign-in completes. It refuses a
+// change sent from another site's page, reads forms, keeps sessions in this app's own Mongo (a
+// redeploy replaces the container, and `make demo-redeploy` asserts that the student is still
+// signed in afterwards), and serves /login, its callback, /login/failed and /auth/logout.
+signin.mount(app)
 app.use(express.json())
-app.use(express.urlencoded({ extended: false }))
-// In Mongo, not in this container's memory: a redeploy replaces the container, and
-// `make demo-redeploy` asserts that the student is still signed in afterwards.
-app.use(sessionMiddleware(client))
-app.set('trust proxy', 1)
 
 app.get('/healthz', async (_req, res) => {
   try {
@@ -107,29 +109,6 @@ app.get('/healthz', async (_req, res) => {
   }
 })
 
-if (CWL_ENABLED) {
-  app.use(passport.initialize())
-  app.use(passport.session())
-  // Every §8 SAML variable is read here, at startup, so a missing one fails the
-  // container's first boot rather than somebody's first login.
-  const cwl = configureCwl(client)
-
-  app.get('/login', cwl.login)
-  // A POST, at the path the platform registered as the ACS URL and injected as
-  // SAML_CALLBACK_URL. Change it in manifest.yaml (`auth.callback`), never here:
-  // the IdP posts the assertion to whatever its own row says.
-  app.post('/auth/ubcshib/callback', cwl.callback, (_req, res) => res.redirect('/'))
-  app.get('/login/failed', (_req, res) =>
-    res.status(401).json({ error: 'sign-in did not complete' }),
-  )
-  // The path `auth.logout` declares, which is what the platform wrote into this
-  // app's SingleLogoutService. The blueprint's default is `/auth/logout`, so
-  // that is the path served.
-  // It is also where the IdP delivers its own LogoutRequest — `cwl.logout` answers both
-  // (the blueprint's auth/ubcshib.js says why).
-  app.get('/auth/logout', cwl.logout(required('MANIFEST_APP_URL')))
-}
-
 /** 401 rather than a redirect: everything below is an API a script drives. */
 function signedIn(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'not signed in' })
@@ -137,8 +116,8 @@ function signedIn(req, res, next) {
 }
 
 /**
- * Who the IdP said you are, bridged from OIDs to friendly names by the
- * blueprint's `auth/attributes.js`.
+ * Who the IdP said you are, bridged from OIDs to friendly names by
+ * `ubc-manifest-signin`.
  *
  * `attributes` is exactly what §9 let through — an attribute the Service
  * Provider row does not declare is never sent at all, so a shortened

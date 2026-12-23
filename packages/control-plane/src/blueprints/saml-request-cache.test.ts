@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { scaled } from '../test-timeouts.js'
+import { installSignin } from './testing.js'
 
 const run = promisify(execFile)
 
@@ -152,6 +153,8 @@ describe("node-ts-mongo@1's SAML request cache — a sign-in that crosses instan
     await mkdir(join(app, 'auth'), { recursive: true })
     for (const file of ['ubcshib.js', 'attributes.js'])
       await cp(join(SKELETON, 'auth', file), join(app, 'auth', file))
+    // Where the code is: the skeleton's two files re-export it.
+    await installSignin(app)
     await writeFile(join(app, 'idp.crt'), 'not a certificate — the stub never reads it\n')
     await writeFile(join(app, 'package.json'), '{ "type": "module" }\n')
     await writeFile(join(app, 'run.mjs'), RUNNER)

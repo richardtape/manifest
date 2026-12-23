@@ -1,5 +1,7 @@
 packages:
   - 'packages/*'
+  # The packages every app installs; packages/kits itself holds their tests.
+  - 'packages/kits/*'
 
 # pnpm 10+ refuses to run a dependency's install scripts unless it is named here,
 # and pnpm 11 makes an un-named one a hard error rather than a warning — `pnpm test`

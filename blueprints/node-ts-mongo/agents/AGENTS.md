@@ -6,11 +6,22 @@ alongside the blueprint itself.
 
 **The stack is fixed.** Node 24 on Alpine, Express 4, `express-session`,
 Passport with `passport-ubcshib`, MongoDB, and `ubc-genai-toolkit-llm` for model
-access. Every version is pinned exactly in
-`blueprint.yaml`'s `pinned_dependencies` and in `skeleton/package.json`, and the
-two must agree — a test asserts it. Adding a dependency means adding it to
-`package.json` **and** committing the regenerated `package-lock.json`: the build
-runs `npm ci`, which fails without one.
+access. `package.json` pins every version exactly.
+
+---
+
+## The pieces you build with
+
+What is installed is installed so that you do not write it again. Look in the app's
+`package.json` for which pieces it has, and read a piece's guide before you use it:
+
+| `package.json` has | What it does | Its guide, in this pack |
+|---|---|---|
+| `ubc-manifest-signin` | CWL sign-in, sessions, who runs the app | `pieces/signin/SKILL.md` |
+| `ubc-manifest-live` | open pages follow a change as it happens | `optional/live/SKILL.md` |
+
+**Never import a piece `package.json` does not have**: the app would not start. An app
+without `ubc-manifest-signin` has its own sign-in files in `auth/`, which stay as they are.
 
 ---
 
@@ -45,16 +56,16 @@ back to you as `SAML_CALLBACK_URL`. A hand-written origin is a second derivation
 of a URL the IdP has already been told about, and the symptom is a login that
 redirects, authenticates, and then never comes back.
 
-**The path must match the route you mount.** `skeleton/server.js` mounts
-`POST /auth/ubcshib/callback`; if you move the route, move `auth.callback` with
-it, in `manifest.yaml`.
+**The path must match the route that is mounted.** `signin.mount(app)` serves whatever
+path `auth.callback` names, so moving it is a change to `manifest.yaml` alone. An app that
+mounts its own sign-in names the path in `server.js` too: change both. Leave `auth.logout`
+at `/auth/logout`, where both serve sign-out.
 
 ### Never request an attribute outside `auth.attributes` and expect to receive it
 
 Attribute release is enforced **at the IdP**, from the registration Manifest
-writes out of your `auth.attributes` list. An attribute you ask
-`passport-ubcshib` for and do not declare is simply not sent — `bridge()` reports
-it as absent rather than empty, which is how you tell the two apart.
+writes out of your `auth.attributes` list. An attribute you do not declare is simply
+not sent.
 
 Declare what you need and nothing more:
 
@@ -74,55 +85,66 @@ Several copies of your app run at once in production — two for a class, three 
 a large course or the public — and any of them answers any request: one request
 from a person may reach one copy and their next request another. **Keep nothing a
 person needs between requests in the process.** Sessions are already in your app's
-database (`auth/session.js`), and so is a CWL sign-in that is still in progress
-(`auth/ubcshib.js`); put anything else there too — a draft, a counter, a cache a
-person relies on, a file held in a variable. What one copy keeps in its memory, the
-copy that answers the next request does not have.
+database, and so is a CWL sign-in that is still in progress; put anything else there
+too — a draft, a counter, a cache a person relies on, a file held in a variable. What
+one copy keeps in its memory, the copy that answers the next request does not have, and
+it is gone at the next deploy. Never replace the session store with `express-session`'s
+default, which keeps sessions in memory and signs everybody out on every deploy.
 
 ---
 
-## The auth component: copy it, do not reimplement it
+## Sign-in: use it, do not write it
 
-`skeleton/auth/ubcshib.js` and `skeleton/auth/attributes.js` are the blueprint's
-security surface. A blueprint is a security multiplier: what is here is
-replicated into every application generated from it, so a defect here is a defect
-in all of them.
+Never construct a passport `Strategy`, and never write a SAML address or a default for
+one: `passport-ubcshib`'s own defaults point at real UBC servers.
 
-- **`ubcshib.js`** wires the strategy from the platform's environment and
-  nothing else. There are no literal URLs in it and no fallbacks, deliberately:
-  `passport-ubcshib` defaults `SAML_ENVIRONMENT` to `STAGING`, which points at
-  `https://authentication.stg.id.ubc.ca` — real UBC infrastructure. Every value
-  it reads is required, and a missing one fails the container's first boot rather
-  than the first login.
-- **`attributes.js`** is the bridge between what the IdP releases (OIDs) and the
-  names your code wants. It reads the OID first, so it gives one answer whatever
-  shape the library hands it. Use `bridge(profile)` and `puid(profile)`.
-- **`session.js`** keeps sessions in your app's own Mongo, so a deploy signs nobody
-  out. `app.use(sessionMiddleware(client))`, with the `MongoClient` you already hold.
+- **With `signin.mount(app)` in `server.js`**, keep it before every route: it is the
+  sessions, the form parser and the sign-in routes. The files in `auth/` only give older
+  names to the package: never call `configureCwl` beside it.
+- **An app that mounts its own sign-in** does it with `auth/ubcshib.js` (`configureCwl(client)`
+  answers the handlers) and `auth/session.js` (`sessionMiddleware(client)`), both given the
+  app's one `MongoClient`. Keep the `passport.initialize()`, `passport.session()` and
+  `trust proxy` lines its `server.js` has. `req.user.user` has what CWL released about who
+  is signed in, and `req.user` is unset when nobody is. `auth/attributes.js` gives
+  `bridge(profile)` and `puid(profile)`; an attribute not released is absent.
 
-Mount the middlewares `configureCwl(client)` returns — the same `MongoClient` you give
-`sessionMiddleware`, because a sign-in's request is kept in your app's own Mongo so that
-whichever copy of your app receives the answer from CWL can finish it. Do not construct a
-`Strategy` yourself.
-
-**CWL sign-in posts a form** (SAML's HTTP-POST binding), so an app that replaces
+**CWL sign-in posts a form**, so an app that mounts its own sign-in and replaces
 `server.js` must keep `app.use(express.urlencoded({ extended: false }))` before its
-routes — without it every sign-in fails silently: the callback finds no
-`SAMLResponse`, and every person lands on the sign-in failure page with nothing in
-any log.
+routes — without it every sign-in fails silently: every person lands on the sign-in
+failure page with nothing in any log.
 
 **`/api/me` answering `401` means signed out; any other failure is the app's own
 error — show it, never *Not signed in*.** That is how a page learns who is signed in
-(`/api/me` in the `proof-app` starter; the skeleton's `/me` answers the same way), and
-the starter's `public/app.js` tells the two apart. A crash shown as *Not signed in*
-looks like a sign-in that did not take, and nobody reads the error that explains it.
+(`/api/me` in the `proof-app` starter; the skeleton's `/me` answers the same way). A
+crash shown as *Not signed in* looks like a sign-in that did not take, and nobody reads
+the error that explains it.
+
+---
+
+## How a good page works
+
+- **One main thing on a page**, and its heading says what. A second main thing is a
+  second page.
+- **The control used most comes first**: above settings, lists and explanations, and in
+  sight without scrolling.
+- **Say what an empty page, a save and a failure mean**, in words a person would use.
+  Empty: what will be here, and how to start (*No equipment yet. Add the first item.*).
+  Saved: say so, beside what was saved. Failed: what did not happen, whether what they
+  typed is still there, and what to do now — never a code, a field's name or a blank page.
+- **A page for a projector fits its screen without scrolling**, at 1440 by 900: whatever is
+  scrolled away, the whole room has lost. It is read from the back row: few words, none
+  under 24 pixels.
+- **A page used on a phone has one thing to answer.** It fits 360 pixels across, and
+  whatever is pressed is at least 44 pixels each way, the size of a thumb.
+- **When news arrives while somebody types, keep their words, their focus and their
+  place.** Change only the part that is new: never reload the page or draw a form again,
+  because what they typed is nowhere else.
 
 ---
 
 ## The environment you are given
 
-Manifest injects these; you read them and never default them. The table below is
-the platform's own, and a drift test asserts this blueprint against it.
+Manifest injects these; you read them and never default them.
 
 | Variable | Always? |
 |---|---|
@@ -168,11 +190,8 @@ write both; then migrate what is already stored; then, in a later release, stop 
 the old one. A release that renames a field in place will be reading its own new documents
 with the previous version's code for as long as the drain lasts.
 
-**Never keep anything that matters in the process.** Sessions, caches, counters, uploaded
-files held in a variable: the next release cannot see them, and the previous release's
-copy disappears when its container goes. Your session store is already in Mongo
-(`auth/session.js`) — do not replace it with `express-session`'s default, which keeps
-sessions in memory and signs everybody out on every deploy.
+**Never keep anything that matters in the process**, as above: the next release cannot
+see it either.
 
 ---
 
@@ -203,7 +222,7 @@ saying so.
 
 ---
 
-## AI: call `skeleton/ai/llm.js`, never the toolkit directly
+## AI: call `ai/llm.js`, never the toolkit directly
 
 Declare the models you need by **logical name**. The platform mints each deployment
 a key confined to exactly those models and injects the AI variables:
@@ -233,9 +252,7 @@ so a missing variable fails the first boot rather than a person's first question
    which namespaces it with the project and the environment. LiteLLM keys a person's
    budget on that string across *every* application, so a bare hash lets one course
    tool's spent allowance refuse the same student everywhere else.
-3. **Never put a vendor model id in `ai.models`** — logical names only. A model
-   approved below your app's `data.classification` is refused when the manifest is
-   validated, not while a student is using the app.
+3. **Never put a vendor model id in `ai.models`** — logical names only.
 4. **Declare `data.classification` every time**, from UBC's four levels: `low` (public
    information), `medium` (internal, not personal), `high` (any personal information —
    students' names, ID numbers, grades) or `very-high` (health, government ID, financial
@@ -270,18 +287,3 @@ check and by the deploy's readiness gate through the edge. It must answer
   reports healthy for an app that cannot serve a request.
 
 Keep both properties if you change it.
-
----
-
-## Putting your code into Manifest
-
-This file says how to write an app for this blueprint; how to drive the platform is
-Manifest's own guide, served by the same API: **`GET /v1/docs/agents`** (and
-`GET /v1/docs` lists the rest). Read it before your first commit — it has the rules for
-retries, refusals and what waits for a person.
-
-Your code reaches Manifest as commits through the API: read the tree (`getTree`) and
-keep the `commitSha` it answers, then send your writes and deletions to `createCommit`
-with that commit as `baseCommit`. `manifest.yaml` is validated before anything is
-written — an invalid one is refused with every problem in `details` — and `dryRun: true`
-checks a change without writing it. Build the commit you wrote by naming it.
