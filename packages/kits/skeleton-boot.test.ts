@@ -159,10 +159,11 @@ async function boot(extra: Record<string, string>, cwd = app) {
     },
   })
   let said = ''
+  const startLine = () => /^\{.*"msg":"(?:proof app )?listening".*\}$/m.exec(said)?.[0]
   await new Promise<void>((listening, failed) => {
     running!.stdout!.on('data', (chunk) => {
       said += chunk
-      if (/"msg":"(proof app )?listening"/.test(said)) listening()
+      if (startLine()) listening()
     })
     running!.stderr!.on('data', (chunk) => (said += chunk))
     running!.once('exit', () => failed(new Error(said)))
@@ -177,7 +178,7 @@ async function boot(extra: Record<string, string>, cwd = app) {
       body: await answer.text(),
     }
   }
-  return Object.assign(ask, { at })
+  return Object.assign(ask, { at, port, started: JSON.parse(startLine()!) as unknown })
 }
 
 /** The code of a guide, as it stands: its `js` blocks, in order. */
@@ -228,7 +229,10 @@ it(
       status: 200,
       body: '{"status":"ok","mongo":true}',
     })
-    expect(JSON.parse((await ask('/app.json')).body)).toEqual({
+    expect(ask.started).toEqual({
+      level: 'info',
+      msg: 'listening',
+      port: ask.port,
       app: 'chem-labs',
       env: 'staging',
       url: 'https://chem-labs.example.invalid',
@@ -264,7 +268,7 @@ it(
   async () => {
     const ask = await boot({})
     expect((await ask('/healthz')).status).toBe(200)
-    expect(JSON.parse((await ask('/app.json')).body)).toMatchObject({ auth: 'none' })
+    expect(ask.started).toMatchObject({ auth: 'none' })
     expect((await ask('/me')).status).toBe(401)
     for (const path of ['/login', '/login/failed', '/auth/logout'])
       expect((await ask(path)).status, path).toBe(404)
@@ -301,6 +305,29 @@ it.each([
       type: expect.stringMatching(/^(text|application)\/javascript/),
       body: '/* ubc.js */',
     })
+  },
+  LIMIT,
+)
+
+it(
+  'tells nobody its database’s name: no route of a new app answers with it',
+  async () => {
+    for (const environment of [cwl(), {}]) {
+      const ask = await boot(environment)
+      expect(ask.started).toMatchObject({ database: 'chem_labs_staging' })
+      for (const path of ['/', '/app.json', '/healthz', '/me'])
+        expect((await ask(path)).body, path).not.toContain('chem_labs_staging')
+      running!.kill()
+    }
+  },
+  LIMIT,
+)
+
+// Two of the four: the sign-in package asks for MANIFEST_APP_URL and MONGODB_DB_NAME too, and its own tests hold it.
+it.each(['MANIFEST_PROJECT_SLUG', 'MANIFEST_ENV'])(
+  'does not start without %s',
+  async (name) => {
+    await expect(boot({ [name]: '' })).rejects.toThrow(`${name} is required`)
   },
   LIMIT,
 )

@@ -75,12 +75,15 @@ it('are in both lockfiles at the version written down, with its hash and npm’s
   }
 })
 
-it('are served by the skeleton with the guide’s own lines', async () => {
+it.each([
+  ['skeleton', 'skeleton/server.js'],
+  ['proof-app starter', 'starters/proof-app/server.js'],
+])('are served by the %s with the guide’s own lines', async (_which, file) => {
   const guide = await text(join(GUIDES, 'SKILL.md'))
   const code = /^```js\n([\s\S]*?)^```$/m.exec(guide)![1]!
   const lines = code.split('\n').filter(Boolean)
   expect(lines).toHaveLength(2)
-  const server = (await text(join(BLUEPRINT, 'skeleton/server.js'))).split('\n')
+  const server = (await text(join(BLUEPRINT, file))).split('\n')
   expect(server).toEqual(expect.arrayContaining(lines))
 })
 

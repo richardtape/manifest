@@ -390,7 +390,9 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # `github-package-hostile.test.ts` (37).
 # 4529 -> 4540 and 267 -> 268 (the same day, the same branch): the page components in every new app. `packages/kits/components.test.ts`
 # (5), and in files that existed: `kits-lock.test.ts` +3, `skeleton-boot.test.ts` +3. COUNTED with `vitest list`, not yet run whole.
-EXPECT_TESTS=4540
+# 4540 -> 4545 (the same day, the same branch): `skeleton-boot.test.ts` +3 (no route names the database; two facts the start needs),
+# `components.test.ts` +1 and `blueprints/proof-app-boot.test.ts` +1 (the starter serves the components). COUNTED the same way.
+EXPECT_TESTS=4545
 EXPECT_FILES=268
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.

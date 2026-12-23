@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path'
 import express from 'express'
 import { MongoClient } from 'mongodb'
 import { createSignin } from 'ubc-manifest-signin'
+import { assetsDir } from 'ubc-web-components'
 // The AI half. The BLUEPRINT's component, not the toolkit: that is where
 // `encoding_format: 'float'` and the namespaced end-user identifier live, and §20's
 // "the blueprint is a security multiplier" is only true while apps actually use it.
@@ -93,6 +94,9 @@ const staff = JSON.parse(readFileSync(new URL('./config/staff.json', import.meta
 const signin = createSignin({ client, staff })
 
 const app = express()
+// The page components, for any page made here: /ui/theme.css and /ui/ubc.js. Before the sign-in below,
+// so that they need no session and load on a page for somebody who has not signed in.
+app.use('/ui', express.static(assetsDir))
 // CWL sign-in posts a form: keep this before every route, or no sign-in completes. It refuses a
 // change sent from another site's page, reads forms, keeps sessions in this app's own Mongo (a
 // redeploy replaces the container, and `make demo-redeploy` asserts that the student is still

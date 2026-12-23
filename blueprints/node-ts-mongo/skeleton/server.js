@@ -117,21 +117,6 @@ app.get('/me', (req, res) =>
   req.user ? res.json(req.user.user) : res.status(401).json({ error: 'not signed in' }),
 )
 
-/**
- * What the platform told this app, for the platform's own check of a new one. No page links here and it
- * holds no secret. Your app may drop it.
- */
-app.get('/app.json', (_req, res) => {
-  res.json({
-    app: required('MANIFEST_PROJECT_SLUG'),
-    env: required('MANIFEST_ENV'),
-    url: required('MANIFEST_APP_URL'),
-    auth: CWL_ENABLED ? 'cwl' : 'none',
-    ai: AI_ENABLED,
-    database: required('MONGODB_DB_NAME'),
-  })
-})
-
 // The pages: `public/index.html` is the front page. Anybody can open a file in `public/`, signed in or
 // not, so what only some people may see comes from a route above, with its guard.
 app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))))
@@ -139,6 +124,18 @@ app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))))
 // LAST, after every route: what a person sees when one throws — one plain sentence, never
 // Express's development page with this container's paths in it (errors.js says why).
 app.use(errorHandler)
+
+// What the platform told this app, for the line it logs as it starts, and in no answer: the names of its
+// environment and database are nobody else's to read. Read before it takes a request, so a missing one
+// stops it from starting.
+const told = {
+  app: required('MANIFEST_PROJECT_SLUG'),
+  env: required('MANIFEST_ENV'),
+  url: required('MANIFEST_APP_URL'),
+  auth: CWL_ENABLED ? 'cwl' : 'none',
+  ai: AI_ENABLED,
+  database: required('MONGODB_DB_NAME'),
+}
 
 await client.connect()
 // The platform chooses the port: it is what the container HEALTHCHECK probes and
@@ -148,7 +145,5 @@ await client.connect()
 // it took P3 a session to find.
 const port = Number(required('PORT'))
 app.listen(port, '0.0.0.0', () =>
-  console.log(
-    JSON.stringify({ level: 'info', msg: 'listening', port, auth: CWL_ENABLED }),
-  ),
+  console.log(JSON.stringify({ level: 'info', msg: 'listening', port, ...told })),
 )

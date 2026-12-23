@@ -35,7 +35,7 @@ import { CA_CERT, REPO_ROOT, dockerDriverForTests, fixtureBareRepo } from './tes
  *    with a critical advisory that has no fix, since 0.1.7-rc.1 `@node-saml` (the
  *    faculty-ready plan's Task 17);
  *  * §8's variables reach it through `renderInjection` and it reads every one of
- *    them with no fallback — `/` reports the injected database name, so a build
+ *    them with no fallback — its start-up line has the injected database name, so a build
  *    that silently fell back to `app` cannot pass;
  *  * the auth component CONSTRUCTS from those variables and issues a real
  *    AuthnRequest. `configureCwl()` is where the library's traps live: the
@@ -262,7 +262,15 @@ describeDocker('node-ts-mongo@1 builds, deploys and authenticates (Task 12)', ()
      * fallback for it. `ntm_blueprint` is what the credentials were minted for;
      * `app` is what every deploy before 2026-09-09 silently used instead.
      */
-    expect(JSON.parse(await throughEdge('/app.json'))).toEqual({
+    const { stdout } = await run('docker', ['logs', INSTANCE])
+    const started = stdout
+      .split('\n')
+      .filter((line) => line.includes('"msg":"listening"'))
+    expect(started).toHaveLength(1)
+    expect(JSON.parse(started[0]!)).toEqual({
+      level: 'info',
+      msg: 'listening',
+      port: 8080,
       app: SLUG,
       env: KIND,
       url: `https://${HOST}`,

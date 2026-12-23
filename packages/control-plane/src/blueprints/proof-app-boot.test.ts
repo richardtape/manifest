@@ -1,5 +1,15 @@
-import { execFile } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { execFile, spawn } from 'node:child_process'
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -57,6 +67,7 @@ express.static = passthrough`,
   'ubc-manifest-signin': `export function createSignin() {
   return { mount() {} }
 }`,
+  'ubc-web-components': 'export const assetsDir = import.meta.dirname',
   mongodb: `export class MongoClient {
   constructor(uri) {
     globalThis.__proofApp.mongoUri = uri
@@ -128,28 +139,45 @@ interface RunResult {
   me?: { status?: number; body?: Record<string, unknown>; threw?: string }
 }
 
+/** The starter's server.js in a directory of its own, on the stubs. */
+async function proofAppOnStubs(): Promise<string> {
+  const app = await mkdtemp(join(tmpdir(), 'mf-proof-app-boot-'))
+  await cp(join(PROOF_APP, 'server.js'), join(app, 'server.js'))
+  await cp(join(SKELETON, 'config'), join(app, 'config'), { recursive: true })
+  await writeFile(join(app, 'package.json'), '{ "type": "module" }\n')
+  await writeFile(join(app, 'run.mjs'), RUNNER)
+  for (const [path, source] of Object.entries(COMPONENTS)) {
+    await mkdir(join(app, path, '..'), { recursive: true })
+    await writeFile(join(app, path), source)
+  }
+  for (const [name, source] of Object.entries(STUBS)) {
+    const dir = join(app, 'node_modules', name)
+    await mkdir(dir, { recursive: true })
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({ name, type: 'module', main: 'index.js' }),
+    )
+    await writeFile(join(dir, 'index.js'), source)
+  }
+  return app
+}
+
+/** What a deploy of the starter's own `manifest.yaml` injects, CWL off to keep it short. */
+const injected = () => ({
+  MANIFEST_ENV: 'staging',
+  MANIFEST_APP_URL: 'https://proof-app.staging.manifest.internal',
+  MANIFEST_PROJECT_SLUG: 'proof-app',
+  PORT: '3000',
+  MONGODB_URI: 'mongodb://proof-app:pw@mf-proof-app-db:27017/proof_app_staging',
+  MONGODB_DB_NAME: 'proof_app_staging',
+  COURSE_CODE: 'CHEM_121',
+})
+
 describe('the proof-app starter reads COURSE_CODE at startup', () => {
   let app: string
 
   beforeAll(async () => {
-    app = await mkdtemp(join(tmpdir(), 'mf-proof-app-boot-'))
-    await cp(join(PROOF_APP, 'server.js'), join(app, 'server.js'))
-    await cp(join(SKELETON, 'config'), join(app, 'config'), { recursive: true })
-    await writeFile(join(app, 'package.json'), '{ "type": "module" }\n')
-    await writeFile(join(app, 'run.mjs'), RUNNER)
-    for (const [path, source] of Object.entries(COMPONENTS)) {
-      await mkdir(join(app, path, '..'), { recursive: true })
-      await writeFile(join(app, path), source)
-    }
-    for (const [name, source] of Object.entries(STUBS)) {
-      const dir = join(app, 'node_modules', name)
-      await mkdir(dir, { recursive: true })
-      await writeFile(
-        join(dir, 'package.json'),
-        JSON.stringify({ name, type: 'module', main: 'index.js' }),
-      )
-      await writeFile(join(dir, 'index.js'), source)
-    }
+    app = await proofAppOnStubs()
   })
 
   afterAll(async () => {
@@ -166,17 +194,6 @@ describe('the proof-app starter reads COURSE_CODE at startup', () => {
     })
     return JSON.parse(await readFile(out, 'utf8')) as RunResult
   }
-
-  /** What a deploy of the starter's own `manifest.yaml` injects, CWL off to keep it short. */
-  const injected = () => ({
-    MANIFEST_ENV: 'staging',
-    MANIFEST_APP_URL: 'https://proof-app.staging.manifest.internal',
-    MANIFEST_PROJECT_SLUG: 'proof-app',
-    PORT: '3000',
-    MONGODB_URI: 'mongodb://proof-app:pw@mf-proof-app-db:27017/proof_app_staging',
-    MONGODB_DB_NAME: 'proof_app_staging',
-    COURSE_CODE: 'CHEM_121',
-  })
 
   it(
     'boots with COURSE_CODE declared, and /api/me answers it for a signed-in person',
@@ -232,3 +249,55 @@ describe('the proof-app starter reads COURSE_CODE at startup', () => {
     scaled(30_000),
   )
 })
+
+it(
+  'serves the page components to somebody signed out: /ui comes before the sign-in',
+  async () => {
+    const app = await proofAppOnStubs()
+    const modules = join(app, 'node_modules')
+    // The real Express, whose order is what is asked about, and a sign-in that lets nobody past it.
+    await rm(join(modules, 'express'), { recursive: true })
+    await symlink(
+      await realpath(join(REPO_ROOT, 'packages/kits/signin/node_modules/express')),
+      join(modules, 'express'),
+    )
+    await writeFile(
+      join(modules, 'ubc-manifest-signin/index.js'),
+      `export const createSignin = () => ({
+  mount: (app) => app.use((_req, res) => res.status(401).end()),
+})`,
+    )
+    await writeFile(join(modules, 'ubc-web-components/ubc.js'), '/* ubc.js */')
+    const probe = createServer()
+    await new Promise<void>((ready) => probe.listen(0, '127.0.0.1', ready))
+    const { port } = probe.address() as AddressInfo
+    await new Promise((closed) => probe.close(closed))
+    await writeFile(
+      join(app, 'start.mjs'),
+      `globalThis.__proofApp = {}\nawait import('./server.js')\n`,
+    )
+    const child = spawn(process.execPath, ['start.mjs'], {
+      cwd: app,
+      env: { ...injected(), PORT: String(port) },
+    })
+    try {
+      let said = ''
+      await new Promise<void>((listening, failed) => {
+        child.stdout.on('data', (chunk) => {
+          said += String(chunk)
+          if (said.includes('proof app listening')) listening()
+        })
+        child.stderr.on('data', (chunk) => (said += String(chunk)))
+        child.once('exit', () => failed(new Error(said)))
+      })
+      expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(401)
+      const answer = await fetch(`http://127.0.0.1:${port}/ui/ubc.js`)
+      expect(answer.status).toBe(200)
+      expect(await answer.text()).toBe('/* ubc.js */')
+    } finally {
+      child.kill()
+      await rm(app, { recursive: true, force: true })
+    }
+  },
+  scaled(30_000),
+)
