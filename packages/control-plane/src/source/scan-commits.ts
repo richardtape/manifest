@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { scanText } from '../build/index.js'
 import { printableRuns } from './binary.js'
 import { type Change, type CommitFinding, SourceError } from './git-driver.js'
+import { feedStdin, unreadInput } from './stdin.js'
 
 export type { CommitFinding } from './git-driver.js'
 
@@ -168,20 +169,28 @@ function gitRead(
       stderr += chunk.toString()
     })
     child.on('error', reject)
+    const fed = feedStdin(child.stdin, input)
     child.on('close', (code) => {
-      if (code === 0 || truncated) {
-        resolve({ stdout: Buffer.concat(chunks).toString('utf8'), truncated })
-      } else {
+      void fed.then((unfed) => {
+        // A truncated read is one we stopped ourselves, and the caller reads it as such.
+        if (truncated || (code === 0 && unfed === null)) {
+          resolve({ stdout: Buffer.concat(chunks).toString('utf8'), truncated })
+          return
+        }
         const what = args.find((a) => !a.startsWith('-') && !a.includes('=')) ?? ''
-        const said = stderr.trim().split('\n').slice(-3).join(' | ')
+        const lines = stderr.trim().split('\n').slice(-3)
+        // Exit 0 with revisions unread would leave commits marked scanned that nothing read.
+        if (code === 0 && unfed !== null) lines.push(unreadInput(unfed))
         // Never swallowed: a scan that could not run fails the sync that asked for it, so
         // the commits are scanned by the next one rather than marked scanned unread.
         reject(
-          new SourceError('SOURCE_GIT_FAILED', `git ${what} failed (${code}): ${said}`),
+          new SourceError(
+            'SOURCE_GIT_FAILED',
+            `git ${what} failed (${code}): ${lines.join(' | ')}`,
+          ),
         )
-      }
+      })
     })
-    child.stdin.end(input)
   })
 }
 

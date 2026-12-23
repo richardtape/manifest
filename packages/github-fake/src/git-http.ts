@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Writable } from 'node:stream'
 import { createGunzip } from 'node:zlib'
 import type { Grant } from './app-auth.js'
 import { refsOf } from './webhooks.js'
@@ -180,12 +181,31 @@ export function serveGit(
   })
   const p = spawn('git', [verb, '--stateless-rpc', found.dir], { env: gitEnv(v2) })
   wire(p, res, verb)
-  bodyOf(req).pipe(p.stdin)
+  sendBody(req, p.stdin, verb)
   p.stdout.pipe(res)
 }
 
 const bodyOf = (req: IncomingMessage) =>
   req.headers['content-encoding'] === 'gzip' ? req.pipe(createGunzip()) : req
+
+/**
+ * The request's body into git's stdin. git may exit before reading it all, and `pipe` leaves
+ * that EPIPE uncaught unless someone listens — it would end the fake. git's exit is what
+ * `wire` reports; the rest of the request is drained, never read.
+ */
+function sendBody(req: IncomingMessage, stdin: Writable, what: string): void {
+  const body = bodyOf(req)
+  stdin.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EPIPE') {
+      console.error(`github-fake: writing to git ${what} failed: ${error.message}`)
+    }
+  })
+  stdin.on('close', () => {
+    body.unpipe(stdin)
+    body.resume()
+  })
+  body.pipe(stdin)
+}
 
 /**
  * A PUSH: the refs snapshotted first, then receive-pack, then — only if it accepted the push
@@ -212,7 +232,7 @@ async function receive(
   })
   const p = spawn('git', ['receive-pack', '--stateless-rpc', dir], { env: gitEnv() })
   wire(p, res, 'receive-pack')
-  bodyOf(req).pipe(p.stdin)
+  sendBody(req, p.stdin, 'receive-pack')
   p.stdout.pipe(res, { end: false })
   p.on('close', (code) => {
     if (code !== 0) return void res.end()

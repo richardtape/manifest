@@ -8,6 +8,7 @@ import {
   type GitIdentity,
   SourceError,
 } from './git-driver.js'
+import { feedStdin, unreadInput } from './stdin.js'
 
 /** Manifest commits as itself; a PERSON is the author (the authoring API plan's Decision 5). */
 export const MANIFEST_COMMITTER: GitIdentity = {
@@ -154,6 +155,9 @@ export function planChanges(
  * configure it (the D5 plan's review, minor 5, for the same reason). ANSWERS the exit code rather
  * than throwing, so a caller can never read a refusal as success by forgetting a `catch`; `must`
  * is the throwing form. `stdout` is decoded as UTF-8; `bytes` is the same output, undecoded.
+ *
+ * git exiting before it has read `input` is answered like any other exit, by its code and
+ * stderr — except that an exit 0 becomes 1, since it did not do what was asked (`feedStdin`).
  */
 export function runGit(
   gitDir: string,
@@ -177,13 +181,22 @@ export function runGit(
     child.stdout.on('data', (b: Buffer) => out.push(b))
     child.stderr.on('data', (b: Buffer) => (err += b.toString()))
     child.on('error', reject)
+    const fed = feedStdin(child.stdin, o.input ?? '')
     child.on('close', (code) => {
-      // `bytes` is stdout AS GIT WROTE IT — a blob read as a string would already have had
-      // every invalid UTF-8 sequence replaced (the authoring API plan's Task 4).
-      const bytes = Buffer.concat(out)
-      resolve({ stdout: bytes.toString('utf8'), bytes, code: code ?? 1, stderr: err })
+      void fed.then((unfed) => {
+        // `bytes` is stdout AS GIT WROTE IT — a blob read as a string would already have had
+        // every invalid UTF-8 sequence replaced (the authoring API plan's Task 4).
+        const bytes = Buffer.concat(out)
+        const short = code === 0 && unfed !== null
+        resolve({
+          stdout: bytes.toString('utf8'),
+          bytes,
+          code: short ? 1 : (code ?? 1),
+          // Last, so `must`'s two lines of git's last words always carry it.
+          stderr: short ? `${err.trimEnd()}\n${unreadInput(unfed)}\n` : err,
+        })
+      })
     })
-    child.stdin.end(o.input ?? '')
   })
 }
 
