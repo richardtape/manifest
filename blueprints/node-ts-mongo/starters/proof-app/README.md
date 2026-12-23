@@ -14,8 +14,8 @@ It is generated from `node-ts-mongo@1` the way a faculty member's agent
 generates one: the blueprint supplies `ai/`, `config/staff.json`, `package.json` and
 `package-lock.json`, which installs sign-in (`ubc-manifest-signin`) — §20 calls a
 blueprint a *security multiplier*, so sign-in and the AI component are written once
-and inherited — and this directory supplies `server.js`, `manifest.yaml` and
-`public/`. **There is deliberately no copy of sign-in or `ai/` here**, and since P4b
+and inherited — and this directory supplies `server.js`, `manifest.yaml`,
+`pages/` and `public/`. **There is deliberately no copy of sign-in or `ai/` here**, and since P4b
 Task 16 **no copy of the end-user identifier** either: `server.js` imports
 `endUserId` from the blueprint. A forked copy drifts from the blueprint's silently,
 and a vulnerability fixed in one would live on in the other.

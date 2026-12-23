@@ -19,7 +19,10 @@ describe('a project’s first commit (§25, P5a Task 11)', () => {
     const starter = registry.starter('node-ts-mongo@1', 'proof-app')!
     expect(seed['auth/session.js']).toBe(skeleton['auth/session.js'])
     expect(seed['package-lock.json']).toBe(skeleton['package-lock.json'])
-    expect(seed['public/index.html']).toBe(starter.files['public/index.html'])
+    expect(starter.files['pages/index.html']).toBeDefined()
+    expect(seed['pages/index.html']).toBe(starter.files['pages/index.html'])
+    // One front page: the starter's, in the place of the skeleton's.
+    expect(seed['public/index.html']).toBeUndefined()
     // Both carry a server.js; the starter's is the app.
     expect(skeleton['server.js']).toBeDefined()
     expect(seed['server.js']).toBe(starter.files['server.js'])

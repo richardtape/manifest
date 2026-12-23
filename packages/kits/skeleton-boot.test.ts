@@ -210,10 +210,10 @@ function swap(source: string, text: string, by: string): string {
 }
 
 /** A copy of the app whose server.js is `change`d. */
-async function appWith(change: (source: string) => string): Promise<string> {
+async function appWith(change: (source: string) => string, from = app): Promise<string> {
   const copy = await realpath(await mkdtemp(join(tmpdir(), 'mf-guide-')))
   made.push(copy)
-  await cp(app, copy, { recursive: true, verbatimSymlinks: true })
+  await cp(from, copy, { recursive: true, verbatimSymlinks: true })
   const server = join(copy, 'server.js')
   await writeFile(server, change(await readFile(server, 'utf8')))
   return copy
@@ -463,7 +463,7 @@ it(
 )
 
 /** The skeleton's own route for the front page, as a builder finds it. */
-const FRONT = `app.get('/', (_req, res) => res.sendFile('index.html', { root: pub }))\n`
+const FRONT = `app.get('/', (_req, res) => res.sendFile('index.html', { root: pages }))\n`
 /** `owner1` runs the app, and is signed in as `one`. */
 const OWNED = {
   STUB_KEPT: JSON.stringify({
@@ -504,15 +504,41 @@ it(
   LIMIT,
 )
 
+it.each([
+  ['skeleton', 'config/staff.json', {}],
+  ['proof-app starter', 'config/staff.json', PROOF],
+])(
+  'keeps a front page closed at every address once its route has a guard, and nothing else changed: the %s',
+  async (which, staff, more) => {
+    const guarded = (source: string) =>
+      swap(source, FRONT, FRONT.replace("'/', (", "'/', signin.requireStaff, ("))
+    const copy = await appWith(guarded, which === 'skeleton' ? app : proofApp)
+    await writeFile(join(copy, staff), '{ "puids": ["owner1"], "emails": [] }')
+    const ask = await boot({ ...cwl(), ...more, ...OWNED }, copy)
+    const page = await ask('/', { headers: signedCookie('one') })
+    expect(page).toMatchObject({ status: 200, body: expect.stringContaining('<title>') })
+    expect((await ask('/')).status).toBe(401)
+    for (const path of [
+      '/index.html',
+      '/%69ndex.html',
+      '//',
+      '//index.html',
+      '/pages/index.html',
+      '/pages/',
+    ])
+      expect([path, (await ask(path)).status]).toEqual([path, 404])
+  },
+  LIMIT,
+)
+
 it(
   'runs the pack’s own code for a page only some people may open: refused at every spelling of its address',
   async () => {
     const pack = await readFile(join(SKELETON, '../agents/AGENTS.md'), 'utf8')
-    const code = /^```js\n(const pages = [\s\S]*?)^```$/m.exec(pack)?.[1]
+    const code = /^```js\nconst pages = [^\n]*\n([\s\S]*?)^```$/m.exec(pack)?.[1]
     expect(code).toBeDefined()
     const copy = await appWith((source) => swap(source, BEFORE, `\n${code}${BEFORE}`))
     await ownedByOwner1(copy)
-    await mkdir(join(copy, 'pages'))
     await writeFile(join(copy, 'pages/results.html'), 'the results')
     const ask = await boot({ ...cwl(), ...OWNED }, copy)
     expect(await ask('/results', { headers: signedCookie('one') })).toMatchObject({

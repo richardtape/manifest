@@ -183,8 +183,8 @@ run_phase project
 
 say "4. faculty-dev clones $ORG/$SLUG from GitHub, changes the page, and pushes"
 fake_git clone -q "$FAKE/$ORG/$SLUG.git" "$SRC"
-PAGE="$SRC/public/index.html"
-[ -f "$PAGE" ] || fail "the repository has no public/index.html — the proof-app starter's page moved"
+PAGE="$SRC/pages/index.html"
+[ -f "$PAGE" ] || fail "the repository has no pages/index.html — the proof-app starter's page moved"
 sed -i '' -e "s#^<h1>.*</h1>\$#<h1>Manifest proof application — $MARK</h1>#" "$PAGE"
 grep -q "^<h1>Manifest proof application — $MARK</h1>\$" "$PAGE" \
   || fail "the page's <h1> was not rewritten — nothing would be proved"

@@ -344,15 +344,21 @@ app.post('/api/ask', signedIn, async (req, res) => {
   res.json(reply)
 })
 
-// The human-facing page. After every route, so that no API path can be shadowed by a file that happens to
-// share its name. The directory is resolved from this module rather than from the process's working
-// directory: a container started from anywhere but /app would serve nothing and report no error.
+// The human-facing page. The directories are resolved from this module rather than from the process's
+// working directory: a container started from anywhere but /app would serve nothing and report no error.
 //
-// To put another front page in its place, change this route: a second one for `/` is never reached. And
-// `public/` is for everybody, whatever guard a route has (agents/AGENTS.md, *Never guard a file in public/*).
-const pub = join(dirname(fileURLToPath(import.meta.url)), 'public')
-app.get('/', (_req, res) => res.sendFile('index.html', { root: pub }))
-app.use(express.static(pub, { index: false }))
+// EVERY PAGE IS A FILE IN `pages/`, SENT BY A ROUTE, the front page here among them. For a page only some
+// people may open, put its guard on the route: `app.get('/', signin.requireStaff, …)`. To put another front
+// page in its place, change this route: a second one for `/` is never reached.
+const here = dirname(fileURLToPath(import.meta.url))
+const pages = join(here, 'pages')
+app.get('/', (_req, res) => res.sendFile('index.html', { root: pages }))
+
+// After every route, so that no API path can be shadowed by a file that happens to share its name.
+// `public/` is for everybody, whatever guard a route has: a file there answers at more spellings of its
+// address than a route does. So it holds only what any page may load: scripts, styles and pictures. Never a
+// page or people's data, and never a guard on the address of a file in `public/`.
+app.use(express.static(join(here, 'public'), { index: false }))
 
 // And after even that, the error handler: Express runs one only for what was mounted before it.
 app.use(errorHandler)

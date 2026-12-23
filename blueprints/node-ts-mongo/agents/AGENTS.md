@@ -80,21 +80,26 @@ auth:
 records on it — a CWL login name can change and an email address is not unique
 over time.
 
-### Never guard a file in `public/`
-
-`public/` is for everybody, whatever guard a route has: a file there answers at more spellings
-of its address than a route does. A page only some people may open goes in another folder,
-`pages/`, and is sent by a route with its guard:
+### Every page is in `pages/`, and is sent by a route
 
 ```js
-const pages = fileURLToPath(new URL('./pages', import.meta.url))
+const pages = fileURLToPath(new URL('./pages', import.meta.url)) // fileURLToPath: from node:url
 app.get('/results', signin.requireStaff, (_req, res) =>
   res.sendFile('results.html', { root: pages }))
 ```
 
-The same for data: a route with its guard sends it. Never put a guard on the address of a file
-in `public/`. In `server.js` the front page is the route for `/`: change that one, since a
-second is never reached.
+A page only some people may open has its guard on that route, and so has the route that sends
+its data. The front page is `pages/index.html`, sent by the route for `/`: change that one,
+since a second is never reached.
+
+`public/` is for everybody, whatever guard a route has: a file there answers at more spellings
+of its address than a route does. So it holds only what any page may load: scripts, styles and
+pictures. Never put a page or people's data there, and never a guard on the address of a file
+in `public/`.
+
+An app that already keeps its pages in `public/` goes on doing so, but for a page only some
+people may open: move that one to `pages/`, and delete it from `public/`. An app without
+`ubc-manifest-signin` puts its own staff check where `signin.requireStaff` is.
 
 ### Several copies of your app answer its requests
 

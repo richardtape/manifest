@@ -121,14 +121,16 @@ app.get('/me', (req, res) =>
   req.user ? res.json(req.user.user) : res.status(401).json({ error: 'not signed in' }),
 )
 
-// The front page. To put another in its place, change this route: a second one for `/` is never reached.
-const pub = fileURLToPath(new URL('./public', import.meta.url))
-app.get('/', (_req, res) => res.sendFile('index.html', { root: pub }))
+// EVERY PAGE IS A FILE IN `pages/`, SENT BY A ROUTE, the front page here among them. For a page only some
+// people may open, put its guard on the route: `app.get('/', signin.requireStaff, …)`. To put another front
+// page in its place, change this route: a second one for `/` is never reached.
+const pages = fileURLToPath(new URL('./pages', import.meta.url))
+app.get('/', (_req, res) => res.sendFile('index.html', { root: pages }))
 
 // `public/` is for everybody, whatever guard a route has: a file there answers at more spellings of its
-// address than a route does. A page only some people may open goes in another folder, `pages/`, and is
-// sent by a route with its guard, and so is data. Never put a guard on the address of a file in `public/`.
-app.use(express.static(pub, { index: false }))
+// address than a route does. So it holds only what any page may load: scripts, styles and pictures. Never a
+// page or people's data, and never a guard on the address of a file in `public/`.
+app.use(express.static(fileURLToPath(new URL('./public', import.meta.url)), { index: false }))
 
 // LAST, after every route: what a person sees when one throws — one plain sentence, never
 // Express's development page with this container's paths in it (errors.js says why).

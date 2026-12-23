@@ -577,7 +577,7 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
     const starter = registry.starter('node-ts-mongo@1', 'proof-app')
     expect(starter?.summary).toContain('CWL sign-in')
     expect(Object.keys(starter!.files)).toEqual(
-      expect.arrayContaining(['manifest.yaml', 'server.js', 'public/index.html']),
+      expect.arrayContaining(['manifest.yaml', 'server.js', 'pages/index.html']),
     )
     expect(Object.keys(registry.skeleton('node-ts-mongo@1')!)).toEqual(
       expect.arrayContaining([
@@ -659,25 +659,32 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
     expect(agents).toMatch(/`ubcEduCwlPuid`\s+is\s+the\s+only\s+stable\s+identifier/)
   })
 
-  it('says that public/ is for everybody, and where a page for only some people goes — and the skeleton says it by the line', async () => {
+  it('says that every page is in pages/ and sent by a route, and public/ is for everybody — and each server.js says it by the line', async () => {
     const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')!
     const agents = pack.find((f) => f.path === 'AGENTS.md')!.content
-    const server = await readFile(
-      join(BLUEPRINTS_ROOT, 'node-ts-mongo/skeleton/server.js'),
-      'utf8',
+    const servers = await Promise.all(
+      ['skeleton', 'starters/proof-app'].map((of) =>
+        readFile(join(BLUEPRINTS_ROOT, 'node-ts-mongo', of, 'server.js'), 'utf8'),
+      ),
     )
     // The comment's own marks are between its words.
-    for (const text of [agents, server.replace(/^\/\/ /gm, '')]) {
+    for (const text of [agents, ...servers.map((one) => one.replace(/^\/\/ /gm, ''))]) {
+      expect(text).toMatch(
+        /every page is (?:a file )?in `pages\/`, (?:and is )?sent by a route/i,
+      )
       expect(text).toMatch(
         /`public\/`\s+is\s+for\s+everybody,\s+whatever\s+guard\s+a\s+route\s+has/,
       )
       expect(text).toMatch(
-        /only\s+some\s+people\s+may\s+open\s+goes\s+in\s+another\s+folder,\s+`pages\/`,\s+and\s+is\s+sent\s+by\s+a\s+route\s+with\s+its\s+guard/,
+        /only\s+what\s+any\s+page\s+may\s+load:\s+scripts,\s+styles\s+and\s+pictures/,
       )
       expect(text).toMatch(
-        /Never\s+(?:put\s+)?a\s+guard\s+on\s+the\s+address\s+of\s+a\s+file\s+in\s+`public\/`/,
+        /never\s+a\s+guard\s+on\s+the\s+address\s+of\s+a\s+file\s+in\s+`public\/`/,
       )
     }
+    // For an app from before this, which has neither the folder nor the sign-in package.
+    expect(agents).toMatch(/already\s+keeps\s+its\s+pages\s+in\s+`public\/`\s+goes\s+on/)
+    expect(agents).toMatch(/puts\s+its\s+own\s+staff\s+check/)
   })
 
   it('says how a good page works, each rule where a page can be checked against it', async () => {
