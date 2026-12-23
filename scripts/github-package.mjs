@@ -88,16 +88,28 @@ async function download(repository, name, version) {
   return refuse(`${address}: sent on too many times`)
 }
 
-/** The package.json inside, once it is what was asked for. */
+/**
+ * The package.json inside, once it is what was asked for, and once everything it brings comes from npm by
+ * name and version: an address there would be a stranger's file in every app, past the list. `private` is
+ * let be: it stops `npm publish`, and nothing else.
+ */
 function packageIn(bytes, name, version) {
   const inside = packageJsonIn(bytes)
   if (inside.name !== name || inside.version !== version)
     refuse(`the file holds ${inside.name}@${inside.version}, not ${name}@${version}`)
-  if (inside.private) refuse(`${name}@${version} is marked private`)
+  for (const kind of ['dependencies', 'optionalDependencies', 'peerDependencies'])
+    for (const [other, asked] of Object.entries(inside[kind] ?? {}))
+      if (typeof asked !== 'string' || /[:/]/.test(asked))
+        refuse(
+          `${name}@${version} asks for ${other} by an address, not a version: ${asked}`,
+        )
   const script = INSTALL_SCRIPTS.find((one) => inside.scripts?.[one] !== undefined)
   if (script)
     refuse(`${name}@${version} has a script that runs as it installs: ${script}`)
-  return inside
+  // npm takes keys such as `_hasShrinkwrap` for the registry's own word, so none is passed on.
+  return Object.fromEntries(
+    Object.entries(inside).filter(([key]) => !key.startsWith('_')),
+  )
 }
 
 /** Each version the mirror has of a package, and its hash. */

@@ -126,12 +126,6 @@ describe('what is refused, with nothing sent and nothing written down', () => {
       { ...good, scripts: { postinstall: 'x' } },
       'postinstall',
     ],
-    [
-      'a package marked private',
-      ['add', REPO, '1.2.3'],
-      { ...good, private: true },
-      'private',
-    ],
     ['no command', [], good, 'usage'],
   ])(
     '%s',

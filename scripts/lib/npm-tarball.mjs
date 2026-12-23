@@ -57,6 +57,8 @@ function wrongPath(path) {
   const plain = path.toLowerCase()
   if (plain === 'package/binding.gyp')
     return 'the package has a binding.gyp, which npm builds as it installs'
+  if (plain === 'package/npm-shrinkwrap.json')
+    return `the package has a list of its own of what to install, and where from (${path})`
   if (plain.startsWith('package/node_modules/'))
     return `the package brings node_modules of its own (${path}), which nothing checks`
   return null
@@ -70,7 +72,7 @@ export function packageJsonIn(tgz) {
       maxOutputLength: MOST_BYTES,
       info: true,
     })
-    // One gzip and nothing after it, which npm might read on into.
+    // Every byte is part of a gzip that is read here: nothing lies after, for npm to read on into.
     if (engine.bytesWritten !== tgz.length) throw new Error()
     tar = buffer
   } catch {
@@ -104,6 +106,10 @@ export function packageJsonIn(tgz) {
   // Two empty blocks, and that is all.
   if (tar.length - at !== 2 * BLOCK || tar.subarray(at).some((byte) => byte !== 0))
     bad('the tarball does not end as `npm pack` ends one')
+  for (const path of seen)
+    for (let up = path.lastIndexOf('/'); up > 0; up = path.lastIndexOf('/', up - 1))
+      if (seen.has(path.slice(0, up)))
+        bad(`${path.slice(0, up)} is a folder of another file (${path})`)
   if (packageJson === undefined) bad('the tarball has no package/package.json')
   try {
     return JSON.parse(packageJson.toString('utf8'))

@@ -152,6 +152,16 @@ describe('a file is refused, with nothing sent and nothing written down', () => 
       'no package/package.json',
     ],
     ['no tarball in it', Buffer.from('hello'), 'not a tarball'],
+    [
+      'a list of its own of what to install',
+      byHand([real, { path: 'package/NPM-shrinkwrap.json', content: '{}' }]),
+      'list of its own',
+    ],
+    [
+      'a file that is the folder of another',
+      byHand([{ path: 'package/Package.json/x', content: 'x' }, real]),
+      'is a folder of another file',
+    ],
   ])(
     '%s',
     async (_what, bytes, why) => {
@@ -182,6 +192,52 @@ describe('a file is refused, with nothing sent and nothing written down', () => 
         JSON.stringify({ [REPO]: { package: '@ubc/thing', versions: {} } }),
       )
       await refused('@ubc/thing has a scope')
+    },
+    LIMIT,
+  )
+})
+
+describe('what an approved package brings with it comes from npm, by name', () => {
+  it.each([
+    ['dependencies', 'https://example.invalid/evil.tgz'],
+    ['dependencies', 'someone/else'],
+    ['optionalDependencies', 'git+ssh://git@example.invalid/x.git'],
+    ['peerDependencies', 'file:../x'],
+    ['dependencies', 'npm:other@1.0.0'],
+    ['dependencies', 7],
+  ])(
+    'refused: %s naming %s',
+    async (kind, asked) => {
+      releases.set(
+        assetOf('1.2.3'),
+        byHand([
+          {
+            path: 'package/package.json',
+            content: JSON.stringify({ ...good, [kind]: { stranger: asked } }),
+          },
+        ]),
+      )
+      await refused('asks for stranger by an address')
+      expect(await listed()).toEqual({})
+    },
+    LIMIT,
+  )
+
+  it(
+    'taken: ranges of versions, and a private one; and what only a registry may say is left out',
+    async () => {
+      const content = JSON.stringify({
+        ...good,
+        private: true,
+        _hasShrinkwrap: true,
+        _resolved: 'x',
+        dependencies: { a: '^1.0.0 || >=2 <3', b: '*' },
+      })
+      releases.set(assetOf('1.2.3'), byHand([{ path: 'package/package.json', content }]))
+      expect((await command('add', REPO, '1.2.3')).code).toBe(0)
+      const said = JSON.parse(sent[0]!.body).versions['1.2.3']
+      expect(Object.keys(said).filter((key) => key.startsWith('_'))).toEqual(['_id'])
+      expect(said.dependencies).toEqual({ a: '^1.0.0 || >=2 <3', b: '*' })
     },
     LIMIT,
   )

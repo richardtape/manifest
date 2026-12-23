@@ -1,6 +1,8 @@
 {
   "richardtape/ubc-web-components": {
     "package": "ubc-web-components",
-    "versions": {}
+    "versions": {
+      "0.1.0-rc.1": "sha512-4zfSKGdi2YJZLNAq8yULt4b0tgvFcXR8bpW3LBEQ/np3xfdFUZ83K/DYF/2g4+iy869wYbDAxhvZ4uaskHvoTg=="
+    }
   }
 }
