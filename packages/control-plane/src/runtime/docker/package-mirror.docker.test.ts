@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
@@ -40,6 +40,10 @@ describeDocker('the package mirror, and scripts/github-package.mjs', () => {
       body: JSON.stringify({ _id: name, name, versions: {}, _attachments: {} }),
     })
 
+  const passwords = async () =>
+    (await run('docker', ['exec', CONTAINER, 'cat', '/verdaccio/storage/htpasswd']))
+      .stdout
+
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'mf-package-mirror-'))
     await mkdir(join(folder, 'package'))
@@ -48,8 +52,11 @@ describeDocker('the package mirror, and scripts/github-package.mjs', () => {
       JSON.stringify({ name: NAME, version: '1.0.0' }),
     )
     await writeFile(join(folder, 'package/index.js'), 'module.exports = 1\n')
-    await run('tar', ['-czf', join(folder, 'it.tgz'), '-C', folder, 'package'])
-    bytes = await readFile(join(folder, 'it.tgz'))
+    // As a release's is made, by npm itself.
+    await run('npm', ['pack', '--pack-destination', folder], {
+      cwd: join(folder, 'package'),
+    })
+    bytes = await readFile(join(folder, `${NAME}-1.0.0.tgz`))
     asked = []
     github = createServer((request, response) => {
       asked.push(request.url!)
@@ -159,6 +166,37 @@ describeDocker('the package mirror, and scripts/github-package.mjs', () => {
       'module.exports = 1\n',
     )
 
+    // An older version after it: taken, and `npm install` with no version still gets the newer.
+    await writeFile(
+      join(folder, 'package/package.json'),
+      JSON.stringify({ name: NAME, version: '0.9.0' }),
+    )
+    await run('npm', ['pack', '--pack-destination', folder], {
+      cwd: join(folder, 'package'),
+    })
+    const newest = bytes
+    bytes = await readFile(join(folder, `${NAME}-0.9.0.tgz`))
+    await run(
+      process.execPath,
+      [join(REPO_ROOT, 'scripts/github-package.mjs'), 'add', REPO, '0.9.0'],
+      {
+        env: {
+          ...process.env,
+          GITHUB_PACKAGE_LIST: list,
+          GITHUB_PACKAGE_ORIGIN: `http://127.0.0.1:${(github.address() as AddressInfo).port}`,
+          GITHUB_PACKAGE_MIRROR: mirror,
+          GITHUB_PACKAGE_CONTAINER: CONTAINER,
+        },
+      },
+    )
+    bytes = newest
+    const doc = (await (await fetch(`${mirror}/${NAME}`)).json()) as {
+      versions: object
+      'dist-tags': Record<string, string>
+    }
+    expect(Object.keys(doc.versions).sort()).toEqual(['0.9.0', '1.0.0'])
+    expect(doc['dist-tags']['latest']).toBe('1.0.0')
+
     // What is left in the file is a password nobody has; and it is one line, the script's own.
     const { stdout: left } = await run('docker', [
       'exec',
@@ -168,5 +206,75 @@ describeDocker('the package mirror, and scripts/github-package.mjs', () => {
     ])
     expect(left).toMatch(/^manifest-packages:\{SHA\}[A-Za-z0-9+/=]+\n$/)
     expect((await publish('anything')).status).toBe(401)
+  })
+
+  it('is closed when the command is stopped half-way, by a password it took before', async () => {
+    const list = join(folder, 'stopped.json')
+    await writeFile(list, JSON.stringify({ [REPO]: { package: NAME, versions: {} } }))
+    const before = await passwords()
+    // A mirror that is slow to take the package: everything else goes to the real one.
+    const slow = createServer((request, response) => {
+      if (request.method === 'PUT') return
+      void fetch(`${mirror}${request.url}`, {
+        headers: request.headers.authorization
+          ? { authorization: request.headers.authorization }
+          : {},
+      }).then(async (answer) =>
+        response
+          .writeHead(answer.status)
+          .end(request.url === `/${NAME}` ? '{}' : await answer.text()),
+      )
+    })
+    const stopping = new Promise<void>((arrived) =>
+      slow.on('request', (request) => request.method === 'PUT' && arrived()),
+    )
+    await new Promise<void>((ready) => slow.listen(0, '127.0.0.1', ready))
+    try {
+      const command = spawn(
+        process.execPath,
+        [join(REPO_ROOT, 'scripts/github-package.mjs'), 'add', REPO, '1.0.0'],
+        {
+          stdio: 'ignore',
+          env: {
+            ...process.env,
+            GITHUB_PACKAGE_LIST: list,
+            GITHUB_PACKAGE_ORIGIN: `http://127.0.0.1:${(github.address() as AddressInfo).port}`,
+            GITHUB_PACKAGE_MIRROR: `http://127.0.0.1:${(slow.address() as AddressInfo).port}`,
+            GITHUB_PACKAGE_CONTAINER: CONTAINER,
+          },
+        },
+      )
+      const ended = new Promise<number | null>((done) => command.on('close', done))
+      await stopping
+      const open = await passwords()
+      expect(open).not.toBe(before)
+      command.kill('SIGINT')
+      expect(await ended).toBe(130)
+      expect(await passwords()).not.toBe(open)
+    } finally {
+      slow.closeAllConnections()
+      await new Promise((closed) => slow.close(closed))
+    }
+  })
+
+  it('reads its settings again when they have changed, and is left alone when they have not', async () => {
+    const ensure = async (config: string) =>
+      (
+        await run('bash', [join(REPO_ROOT, 'infra/lib/ensure-mirror-config.sh')], {
+          env: { ...process.env, MIRROR_CONTAINER: CONTAINER, MIRROR_CONFIG: config },
+        })
+      ).stdout
+    const config = join(REPO_ROOT, 'infra/verdaccio/config.yaml')
+    // A mirror that has been up since before there was a marker is started again, once.
+    expect(await ensure(config)).toContain('restarting the package mirror')
+    expect(await ensure(config)).toBe('')
+    await run('docker', [
+      'exec',
+      CONTAINER,
+      'sh',
+      '-c',
+      'echo old > /tmp/manifest-config-sha256',
+    ])
+    expect(await ensure(config)).toContain('restarting the package mirror')
   })
 })

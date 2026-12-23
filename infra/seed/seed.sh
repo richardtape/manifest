@@ -27,6 +27,7 @@ $COMPOSE up -d registry verdaccio postgres
 # A 401 is itself proof the registry is up AND that token auth is configured.
 until [ "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_REGISTRY/v2/" 2>/dev/null)" != "000" ]; do sleep 1; done
 until curl -sf "http://127.0.0.1:$PORT_VERDACCIO/-/ping" >/dev/null; do sleep 1; done
+bash infra/lib/ensure-mirror-config.sh
 # Mailpit (§21's tenth container) is PULLED, not started: nothing in seeding needs it, and
 # no other step fetches it — compose's own images are not in infra/images.txt — so without
 # this an offline `make up` cannot find it. compose.yaml pins it by tag and digest.
@@ -78,6 +79,8 @@ echo "4b/6 warming the package mirror from the blueprint and fixture lockfiles"
 # `npm --loglevel http` showed 135 of 135 packages as `(cache hit)` and zero
 # fetches, and `make verify` then listed every new tarball MISSING. A clean second
 # machine would have warmed correctly; the developer's own machine never would.
+# NO SCRIPTS, as in a build: this is here for the tarballs, and a package's own scripts are a stranger's
+# code on this machine.
 for manifest in blueprints/*/skeleton/package.json blueprints/*/agents/optional/*/package.json \
   fixtures/*/package.json; do
   [ -f "$manifest" ] || continue
@@ -89,7 +92,7 @@ for manifest in blueprints/*/skeleton/package.json blueprints/*/agents/optional/
   (cd "$tmp" && npm install \
      --registry "http://127.0.0.1:$PORT_VERDACCIO" \
      --cache "$tmp/.npm-cache" \
-     --no-audit --no-fund --silent) || echo "     WARN: mirror warm failed for $d"
+     --ignore-scripts --no-audit --no-fund --silent) || echo "     WARN: mirror warm failed for $d"
   rm -rf "$tmp"
 done
 

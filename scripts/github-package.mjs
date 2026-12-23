@@ -17,23 +17,20 @@
 // changed after it is published, so a version once written down must have the same bytes for ever.
 //
 // THE WAY INTO THE MIRROR is open for seconds. Nobody has a password to it. This makes a random one,
-// writes it into the mirror's container with Docker, and when it is done writes another in its place that
-// it never keeps. NEVER EMPTY THE FILE INSTEAD: Verdaccio 6.10.1 then goes on taking the old one (measured
+// writes it into the mirror's container with Docker, and when it is done, or is stopped, writes another in
+// its place that it never keeps. NEVER EMPTY THE FILE INSTEAD: Verdaccio 6.10.1 then goes on taking the old one (measured
 // 2026-12-23).
 //
 // THE SCAN STILL HAPPENS at each build. It knows a package by its name on npm, so for one that is only
 // here it checks what the package brings with it, and the package itself rests on whose repository it is.
 //
 // The GITHUB_PACKAGE_* settings are for its tests alone.
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
+import { BadTarball, packageJsonIn } from './lib/npm-tarball.mjs'
 
-const run = promisify(execFile)
 const env = process.env
 const LIST =
   env.GITHUB_PACKAGE_LIST ||
@@ -55,7 +52,11 @@ const refuse = (why) => {
 const integrityOf = (bytes) =>
   `sha512-${createHash('sha512').update(bytes).digest('base64')}`
 
-/** The release's file. GitHub sends a download on to its own store, and nowhere else is followed. */
+/**
+ * The release's file. GitHub sends a download on to its own store, and nothing else is followed: never
+ * another page of github.com, which is where it sends us once a repository is renamed or given away, and
+ * whoever has it then is nobody Rich approved.
+ */
 async function download(repository, name, version) {
   let address = `${ORIGIN}/${repository}/releases/download/v${version}/${name}-${version}.tgz`
   for (let hop = 0; hop < 4; hop++) {
@@ -65,11 +66,12 @@ async function download(repository, name, version) {
     })
     if (response.status >= 300 && response.status < 400) {
       const next = new URL(response.headers.get('location') ?? '', address)
-      const theirs =
-        next.protocol === 'https:' &&
-        (next.host === 'github.com' || next.host.endsWith('.githubusercontent.com'))
-      if (!theirs && next.origin !== new URL(ORIGIN).origin)
-        refuse(`${address} sent us to ${next.host}, which is not GitHub's`)
+      const store =
+        next.protocol === 'https:' && next.host.endsWith('.githubusercontent.com')
+      if (!store)
+        refuse(
+          `${address} sent us to ${next.host}${next.pathname}, which is not where GitHub keeps a release's files. If the repository has a new name or owner, it must be approved again.`,
+        )
       address = next.href
       continue
     }
@@ -87,35 +89,56 @@ async function download(repository, name, version) {
 }
 
 /** The package.json inside, once it is what was asked for. */
-async function packageIn(bytes, name, version) {
-  const folder = await mkdtemp(join(tmpdir(), 'mf-github-package-'))
-  try {
-    const file = join(folder, 'package.tgz')
-    await writeFile(file, bytes)
-    const { stdout } = await run('tar', ['-xzOf', file, 'package/package.json'], {
-      maxBuffer: 4 * 1024 * 1024,
-    }).catch(() => refuse('the file is no npm package: it has no package/package.json'))
-    const inside = JSON.parse(stdout)
-    if (inside.name !== name || inside.version !== version)
-      refuse(`the file holds ${inside.name}@${inside.version}, not ${name}@${version}`)
-    if (inside.private) refuse(`${name}@${version} is marked private`)
-    const script = INSTALL_SCRIPTS.find((one) => inside.scripts?.[one] !== undefined)
-    if (script)
-      refuse(`${name}@${version} has a script that runs as it installs: ${script}`)
-    return inside
-  } finally {
-    await rm(folder, { recursive: true, force: true })
-  }
+function packageIn(bytes, name, version) {
+  const inside = packageJsonIn(bytes)
+  if (inside.name !== name || inside.version !== version)
+    refuse(`the file holds ${inside.name}@${inside.version}, not ${name}@${version}`)
+  if (inside.private) refuse(`${name}@${version} is marked private`)
+  const script = INSTALL_SCRIPTS.find((one) => inside.scripts?.[one] !== undefined)
+  if (script)
+    refuse(`${name}@${version} has a script that runs as it installs: ${script}`)
+  return inside
 }
 
-/** The hash the mirror has for a version; undefined when it has none. */
-async function heldHash(name, version) {
+/** Each version the mirror has of a package, and its hash. */
+async function heldOf(name) {
   const response = await fetch(`${MIRROR}/${name}`, {
     signal: AbortSignal.timeout(15_000),
   })
-  if (response.status === 404) return undefined
+  if (response.status === 404) return {}
   if (!response.ok) refuse(`the mirror answered ${response.status} for ${name}`)
-  return (await response.json()).versions?.[version]?.dist?.integrity
+  const versions = Object.entries((await response.json()).versions ?? {})
+  return Object.fromEntries(
+    versions.map(([version, { dist }]) => [version, dist?.integrity]),
+  )
+}
+
+/** Which of two versions is newer, as npm orders them. */
+function newer(one, other) {
+  const partsOf = (version) => {
+    const [, numbers, before] = /^([\d.]+)(?:-(.+))?$/.exec(version)
+    return [numbers.split('.').map(Number), before?.split('.') ?? null]
+  }
+  const [a, aBefore] = partsOf(one)
+  const [b, bBefore] = partsOf(other)
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]
+  if (aBefore === null || bBefore === null) return aBefore === null && bBefore !== null
+  for (let i = 0; i < Math.max(aBefore.length, bBefore.length); i++) {
+    const [x, y] = [aBefore[i], bBefore[i]]
+    if (x === y) continue
+    if (x === undefined || y === undefined) return y === undefined
+    const [xIs, yIs] = [x, y].map((part) => /^\d+$/.test(part))
+    if (xIs && yIs) return Number(x) > Number(y)
+    return xIs === yIs ? x > y : yIs
+  }
+  return false
+}
+
+/** `latest` is what `npm install <name>` takes: the newest, and never a candidate once there is a release. */
+function isLatest(version, held) {
+  const releases = held.filter((one) => !one.includes('-'))
+  if (version.includes('-') && releases.length > 0) return false
+  return (version.includes('-') ? held : releases).every((one) => newer(version, one))
 }
 
 const basic = (password) =>
@@ -128,7 +151,8 @@ function writePasswords(password) {
     const child = spawn(
       'docker',
       ['exec', '-i', CONTAINER, 'sh', '-c', `cat > ${PASSWORDS}`],
-      { stdio: ['pipe', 'ignore', 'inherit'] },
+      // Out of our process group, so that a Ctrl-C meant for this does not stop the closing.
+      { stdio: ['pipe', 'ignore', 'inherit'], detached: true },
     )
     child.on('error', failed)
     child.on('close', (code) =>
@@ -156,22 +180,38 @@ async function until(password, taken) {
   )
 }
 
-/** `publish`, with the way in open for as long as it takes. */
+/** A password nobody has, in place of the one in use. */
+async function close(password) {
+  try {
+    await writePasswords(randomBytes(24).toString('hex'))
+    await until(password, false)
+  } catch (error) {
+    // Said, and not thrown: what went wrong before it would be lost.
+    process.exitCode = 1
+    console.error(
+      `THE WAY INTO THE MIRROR MAY STILL BE OPEN, to a password that ends with this command: ${error.message}. Run this again; it closes it first.`,
+    )
+  }
+}
+
+/** `publish`, with the way in open for as long as it takes; closed too on Ctrl-C. */
 async function withTheWayIn(publish) {
   if (env.GITHUB_PACKAGE_PASSWORD) return publish(env.GITHUB_PACKAGE_PASSWORD)
   const password = randomBytes(24).toString('hex')
+  const stopped = () => void close(password).then(() => process.exit(130))
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, stopped)
   try {
     await writePasswords(password)
     await until(password, true)
     return await publish(password)
   } finally {
-    await writePasswords(randomBytes(24).toString('hex'))
-    await until(password, false)
+    await close(password)
+    for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, stopped)
   }
 }
 
 /** The document npm itself sends to publish, with the file's own bytes. */
-async function publish(inside, bytes, password) {
+async function publish(inside, bytes, latest, password) {
   const { name, version } = inside
   const file = `${name}-${version}.tgz`
   const response = await fetch(`${MIRROR}/${name}`, {
@@ -180,7 +220,8 @@ async function publish(inside, bytes, password) {
     body: JSON.stringify({
       _id: name,
       name,
-      'dist-tags': { latest: version },
+      // npm always names one. `added` is nobody's to ask for: it moves nothing.
+      'dist-tags': latest ? { latest: version } : { added: version },
       versions: {
         [version]: {
           ...inside,
@@ -211,7 +252,8 @@ async function publish(inside, bytes, password) {
 /** One version, checked and put in the mirror; answers its hash. */
 async function bring(repository, name, version, known) {
   const what = `${name}@${version}`
-  const held = await heldHash(name, version)
+  const all = await heldOf(name)
+  const held = all[version]
   if (held !== undefined && held === known) {
     console.log(`${what} is in the mirror already`)
     return known
@@ -222,17 +264,24 @@ async function bring(repository, name, version, known) {
     refuse(
       `${what}, from ${repository}, is not the file it was: ${integrity}, and ${known} is written down. Ask whoever released it, and give a changed file a new version.`,
     )
-  const inside = await packageIn(bytes, name, version)
+  const inside = packageIn(bytes, name, version)
   if (held !== undefined && held !== integrity)
     refuse(`the mirror already holds a different ${what}: ${held}`)
   if (held === undefined)
-    await withTheWayIn((password) => publish(inside, bytes, password))
+    await withTheWayIn((password) =>
+      publish(inside, bytes, isLatest(version, Object.keys(all)), password),
+    )
   console.log(`${what} is in the mirror, from ${repository}: ${integrity}`)
   return integrity
 }
 
 async function main([command, ...rest]) {
   const list = JSON.parse(await readFile(LIST, 'utf8'))
+  for (const { package: name } of Object.values(list))
+    if (name.startsWith('@'))
+      refuse(
+        `${name} has a scope, and only a plain name can come from GitHub: npm names such a file another way, and the mirror's rule for every scope would send it to npm.`,
+      )
   if (command === 'sync' && rest.length === 0) {
     for (const [repository, { package: name, versions }] of Object.entries(list))
       for (const [version, known] of Object.entries(versions))
@@ -261,6 +310,7 @@ async function main([command, ...rest]) {
 }
 
 main(process.argv.slice(2)).catch((error) => {
-  console.error(error instanceof Refused ? error.message : error)
+  const said = error instanceof Refused || error instanceof BadTarball
+  console.error(said ? error.message : error)
   process.exit(1)
 })

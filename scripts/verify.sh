@@ -329,7 +329,7 @@ check "Verdaccio answers on the host's published port"  verdaccio_from_host
 
 # WHAT IS IN THE MIRROR IS WHAT EVERY BUILD TRUSTS, so nobody may add to it without the password that
 # scripts/github-package.mjs makes for seconds at a time. A mirror still running on older settings lets
-# anybody: `docker restart manifest-verdaccio` reads the file again. An empty document, under a name that
+# anybody: `make up` restarts it (infra/lib/ensure-mirror-config.sh). An empty document, under a name that
 # is no package's: were it taken, there would be nothing in it to install.
 mirror_refuses_a_stranger() {
   local code; code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H 'content-type: application/json' \

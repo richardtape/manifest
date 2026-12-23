@@ -35,4 +35,6 @@ packages:
     publish: manifest-packages
     unpublish: manifest-packages
     proxy: npmjs
+# scripts/github-package.mjs takes a file of 25 MB, and sends it in base64, a third larger. The default is 10mb.
+max_body_size: 40mb
 log: { type: stdout, format: pretty, level: warn }

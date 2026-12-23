@@ -1953,26 +1953,31 @@ node scripts/github-package.mjs add richardtape/ubc-web-components 0.1.0-rc.1
 #   Its hash is written in …/from-github.json: commit it.
 ```
 
-It takes one file of the release, `<package>-<version>.tgz` under the tag `v<version>`, and checks that it is the package and
-the version asked for, that it runs nothing as it installs, and, once a version's hash is written down, that the file has
-not changed since. `make seed` puts back every version written down, so another machine gets the same bytes.
+It takes one file of the release, `<package>-<version>.tgz` under the tag `v<version>`, from where GitHub keeps such files and
+from nowhere else. It checks that it is the package and the version asked for; that npm could not read it another way
+(only plain files under `package/`, each once); that it has nothing npm would run as it installs, and no packages of its own
+inside; and, once a version's hash is written down, that the file has not changed since. `make seed` puts back every version
+written down, so another machine gets the same bytes.
+
+**A repository that is renamed or given away stops working here,** and says so. Approve it again under its new name.
 
 **Apps install it as any other package.** Their lockfile names `registry.npmjs.org`, and the build asks the mirror. If the
 same file is published to npm later, nothing in the app changes.
 
 **To approve another repository:** add it to that file, and a rule for its package to `infra/verdaccio/config.yaml`, beside
-the one that is there, with no `proxy`. `packages/kits/github-package.test.ts` holds the two alike. Then
-`docker restart manifest-verdaccio`, which reads the settings again.
+the one that is there, with no `proxy`. `packages/kits/github-package.test.ts` holds the two alike. Then `make up`, which
+restarts the mirror when its settings have changed. A package with a scope (`@ubc/thing`) is refused: neither the address
+of its file nor the mirror's rules are made for one.
 
-**When the package is on npm for good:** take it out of both files, and restart the mirror.
+**When the package is on npm for good:** take it out of both files, and `make up`.
 
 **Nobody else can add to the mirror**, and `make verify` says so. Every package on npm is still there on request, with no
 list and no password: the mirror fetches it the first time it is asked for. The scan runs on every build whatever a
 package's road was. It knows packages by their names on npm, so it checks what a GitHub one brings with it, and not the
 package itself: that is what approving a repository is for.
 
-**If it says the mirror still takes the password,** run `docker restart manifest-verdaccio`. The password was random, and
-was never written anywhere but as a hash in the mirror's own volume.
+**If it says the way in may still be open,** run it again: it closes it first. The password is random, ends with the command,
+and was never written anywhere but as a hash in the mirror's own volume.
 
 ## Running the test tiers gently
 
