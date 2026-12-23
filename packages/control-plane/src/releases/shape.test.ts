@@ -72,16 +72,18 @@ describe('shapeFor — the shape of a deploy, and the only place it is decided (
     })
   })
 
-  it('takes no count or resources from a caller: DeployInput has neither field', () => {
+  it('takes no count, resources or request limit from a caller: DeployInput has none of the three', () => {
     // A TYPE TEST — `pnpm typecheck` is what runs it (Vitest strips types). A caller-supplied
     // count is an override path the shape exists to refuse, and a caller-supplied resource a
-    // hole a refusal would then have to close (A1 Decision 2).
+    // hole a refusal would then have to close (A1 Decision 2). The limit is `rateLimitFor`'s alone.
     const input: DeployInput = { releaseId: 'r', environmentId: 'e' }
     // @ts-expect-error — no `instances` on DeployInput
     const withCount: DeployInput = { ...input, instances: 3 }
     // @ts-expect-error — no `resources` on DeployInput
     const withResources: DeployInput = { ...input, resources: 'production' }
-    expect([withCount, withResources]).toHaveLength(2)
+    // @ts-expect-error — no `rateLimit` on DeployInput
+    const withLimit: DeployInput = { ...input, rateLimit: 6_000 }
+    expect([withCount, withResources, withLimit]).toHaveLength(3)
   })
 })
 

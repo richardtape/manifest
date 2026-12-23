@@ -665,7 +665,7 @@ run "make demo-admin" make demo-admin
 #                     second run refused mid-run, a pass that meets the checklist's item, staging given
 #                     back; then a committed change that makes the app fall over — a new candidate, the
 #                     item unmet again — failing with its answered share; and LAST the edge's limit back
-#                     (a 601st request from one address is 429). EITHER driver, on its own project
+#                     (past 6,000 requests in a minute one address is 429). EITHER driver, on its own project
 #                     (load-local or load-github), deleted and made again by every run — on driver 2 only
 #                     against the GitHub fake (the demo refuses real GitHub). ~13 minutes; it launches
 #                     nothing, so it needs no fresh vulnerability database. It leaves its app in staging on

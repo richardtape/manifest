@@ -214,13 +214,6 @@ describe('applyRoute (§12, S1, P4c)', () => {
     expect(puts[0]!['@id']).toBe(ROUTE_ID)
   })
 
-  /**
-   * The read is not advisory. `putRoute` inserts at index 0 unconditionally, so a
-   * swallowed failure on the read leaves TWO routes matching one host, the older one
-   * shadowed — which is the defect the delete-then-put version used to carry, moved
-   * one call earlier. Measured 2026-09-08 on the delete: "applying twice leaves ONE
-   * route" failed once in five Docker-tier runs and passed on the retry.
-   */
   it('writes the limit its spec carries — inserted, and moved in place over a route with another', async () => {
     const fresh = fakeCaddy()
     await applyRoute({ caddy: fresh.client, servers: SERVERS }, spec)
@@ -254,6 +247,13 @@ describe('applyRoute (§12, S1, P4c)', () => {
     expect(held).toEqual(before)
   })
 
+  /**
+   * The read is not advisory. `putRoute` inserts at index 0 unconditionally, so a
+   * swallowed failure on the read leaves TWO routes matching one host, the older one
+   * shadowed — which is the defect the delete-then-put version used to carry, moved
+   * one call earlier. Measured 2026-09-08 on the delete: "applying twice leaves ONE
+   * route" failed once in five Docker-tier runs and passed on the retry.
+   */
   it('refuses to write anything when the edge cannot be read', async () => {
     const { client, calls } = fakeCaddy({
       getRoute: async () => {

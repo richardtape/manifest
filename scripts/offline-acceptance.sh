@@ -397,8 +397,8 @@ echo "=== 21. The load rehearsal plan's acceptance: a large course's app rehears
 # which `make seed` built from its cached, checksummed release, so nothing here downloads it) loading the app
 # THROUGH THE EDGE with its one address skipped by the route's rate limit, a staging deploy and a second run
 # refused while it runs, a pass meeting the checklist's item and staging given back; then a committed change
-# that makes the app fall over failing with its answered share, and last the edge's limit back (a 601st request
-# from one address is 429). ~13 minutes. It LAUNCHES NOTHING, so it needs no fresh vulnerability database, and
+# that makes the app fall over failing with its answered share, and last the edge's limit back (past 6,000
+# requests in a minute one address is 429). ~13 minutes. It LAUNCHES NOTHING, so it needs no fresh vulnerability database, and
 # it calls no model.
 #
 # IT RUNS ON EITHER DRIVER, like steps 14 to 19: `load-local` on driver 1, `load-github` on driver 2 (only
