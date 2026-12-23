@@ -129,3 +129,9 @@ pinned_dependencies:
   # each app, so a fix to it reaches an app by a version. It brings nothing this list does not
   # already pin: its own dependencies are these same versions, and a test holds them equal.
   ubc-manifest-signin: 0.1.0
+  # The page components (Rich, 2026-12-23): the elements and the stylesheet every page is made of, which
+  # the skeleton serves at /ui. It has no dependency. It is NOT ON NPM: it comes from the GitHub repository
+  # richardtape/ubc-web-components, which Rich approved, by way of our own mirror
+  # (infra/verdaccio/from-github.json has each version's hash; RUNBOOK, *A package from GitHub*).
+  # When this moves: kits-lock.mjs, then optional-lock.mjs, then package-guides.mjs.
+  ubc-web-components: 0.1.0-rc.1

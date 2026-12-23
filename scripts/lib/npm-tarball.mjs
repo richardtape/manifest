@@ -1,4 +1,4 @@
-// Reads the package.json out of a package's tarball, and refuses any tarball that is not, byte for byte, laid
+// Reads the files out of a package's tarball, and refuses any tarball that is not, byte for byte, laid
 // out as `npm pack` lays one out.
 //
 // WHY SO STRICT. npm reads tarballs forgivingly: it drops the first part of a path whatever it is, keeps the
@@ -64,8 +64,8 @@ function wrongPath(path) {
   return null
 }
 
-/** The package.json npm would install from these bytes; or a `BadTarball` that says why not. */
-export function packageJsonIn(tgz) {
+/** Each file npm would install from these bytes, by its path in the package; or a `BadTarball` that says why not. */
+export function filesIn(tgz) {
   let tar
   try {
     const { buffer, engine } = gunzipSync(tgz, {
@@ -79,7 +79,7 @@ export function packageJsonIn(tgz) {
     bad('the file is not a tarball, or has more after its end, or is too large unpacked')
   }
   const seen = new Set()
-  let packageJson
+  const files = new Map()
   let at = 0
   while (at < tar.length && tar[at] !== 0) {
     const header = tar.subarray(at, at + BLOCK)
@@ -101,7 +101,7 @@ export function packageJsonIn(tgz) {
     if (at > tar.length) bad('the tarball is cut short')
     if (tar.subarray(from + size, at).some((byte) => byte !== 0))
       bad(`${path} has something hidden after it`)
-    if (path === 'package/package.json') packageJson = tar.subarray(from, from + size)
+    files.set(path.slice('package/'.length), tar.subarray(from, from + size))
   }
   // Two empty blocks, and that is all.
   if (tar.length - at !== 2 * BLOCK || tar.subarray(at).some((byte) => byte !== 0))
@@ -110,6 +110,12 @@ export function packageJsonIn(tgz) {
     for (let up = path.lastIndexOf('/'); up > 0; up = path.lastIndexOf('/', up - 1))
       if (seen.has(path.slice(0, up)))
         bad(`${path.slice(0, up)} is a folder of another file (${path})`)
+  return files
+}
+
+/** The package.json among them. */
+export function packageJsonIn(tgz) {
+  const packageJson = filesIn(tgz).get('package.json')
   if (packageJson === undefined) bad('the tarball has no package/package.json')
   try {
     return JSON.parse(packageJson.toString('utf8'))

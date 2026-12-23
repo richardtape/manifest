@@ -55,6 +55,21 @@ A package every app has puts its guide in the pack as `blueprints/node-ts-mongo/
 `signin/SKILL.md` with `name: signin`, copied and held the same way. `AGENTS.md`, *The pieces you build with*,
 names each guide.
 
+**The page components are not ours, and not here:** `ubc-web-components` comes from an approved GitHub repository
+(RUNBOOK, *A package from GitHub*). The two scripts above name it in the lockfiles from its release, held to the hash in
+`infra/verdaccio/from-github.json`. Its guides, `agents/pieces/components/SKILL.md` and `GUIDE.md`, are the release's own
+files, byte for byte, under their own name. To move to another version:
+
+```bash
+node scripts/github-package.mjs add richardtape/ubc-web-components <version>
+# the version in the skeleton's package.json, and in blueprint.yaml's pinned_dependencies
+node scripts/kits-lock.mjs blueprints/node-ts-mongo/skeleton
+node scripts/optional-lock.mjs blueprints/node-ts-mongo
+node scripts/package-guides.mjs blueprints/node-ts-mongo   # copies the guides, and writes their sha256 beside the hash
+```
+
+`components.test.ts` holds the pin, both lockfiles and the guides to that file, without a network.
+
 `skeleton-boot.test.ts` lifts the code out of each package's `SKILL.md`, puts it in the skeleton's `server.js` and
 starts it, so a guide and the skeleton cannot part.
 

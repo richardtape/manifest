@@ -10,9 +10,11 @@
 // blueprint's, and `assembleContext` writes both AFTER the app's tree, so a
 // committed copy is overwritten rather than honoured.
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { MongoClient } from 'mongodb'
 import { createSignin } from 'ubc-manifest-signin'
+import { assetsDir } from 'ubc-web-components'
 import { AI_ENABLED, configureAi } from './ai/llm.js'
 import { errorHandler } from './errors.js'
 
@@ -83,6 +85,9 @@ const staff = JSON.parse(readFileSync(new URL('./config/staff.json', import.meta
 const signin = createSignin({ client, staff })
 
 const app = express()
+// The page components, for every page: /ui/theme.css and /ui/ubc.js. Before the sign-in below, so that
+// they need no session and load on a page for somebody who has not signed in.
+app.use('/ui', express.static(assetsDir))
 // CWL sign-in posts a form: keep this before every route, or no sign-in completes. It mounts the
 // form parser, the sessions (in the app's OWN Mongo, so a deploy signs nobody out) and, for an app
 // that declared CWL, /login, its callback, /login/failed and /auth/logout. Guard a route with
@@ -112,7 +117,11 @@ app.get('/me', (req, res) =>
   req.user ? res.json(req.user.user) : res.status(401).json({ error: 'not signed in' }),
 )
 
-app.get('/', async (_req, res) => {
+/**
+ * What the platform told this app, for the platform's own check of a new one. No page links here and it
+ * holds no secret. Your app may drop it.
+ */
+app.get('/app.json', (_req, res) => {
   res.json({
     app: required('MANIFEST_PROJECT_SLUG'),
     env: required('MANIFEST_ENV'),
@@ -122,6 +131,10 @@ app.get('/', async (_req, res) => {
     database: required('MONGODB_DB_NAME'),
   })
 })
+
+// The pages: `public/index.html` is the front page. Anybody can open a file in `public/`, signed in or
+// not, so what only some people may see comes from a route above, with its guard.
+app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))))
 
 // LAST, after every route: what a person sees when one throws — one plain sentence, never
 // Express's development page with this container's paths in it (errors.js says why).

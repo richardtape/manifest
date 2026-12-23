@@ -7,10 +7,19 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { scaled } from '../control-plane/src/test-timeouts.js'
+import {
+  assetOf,
+  github,
+  hashOf,
+  list,
+  packed,
+  releases,
+  REPO,
+} from './github-package.testing.js'
 
 /**
  * scripts/kits-lock.mjs, run as a person runs it, on a directory made here. Public npm is stood in
- * for by a server that knows two packages, so nothing here uses the network.
+ * for by a server that knows two packages, and GitHub by another, so nothing here uses the network.
  */
 const SCRIPT = fileURLToPath(new URL('../../scripts/kits-lock.mjs', import.meta.url))
 const OURS = 'node_modules/ubc-manifest-live'
@@ -61,6 +70,7 @@ const lockfile = () => readFile(join(directory, 'package-lock.json'), 'utf8')
 function kitsLock(...flags: string[]): Promise<{ code: number; said: string }> {
   const env = {
     ...process.env,
+    ...github(),
     KITS_LOCK_UPSTREAM: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
   }
   return new Promise((done) => {
@@ -160,6 +170,76 @@ it(
       code: 0,
       said: expect.stringContaining('is current'),
     })
+  },
+  LIMIT,
+)
+
+/** The directory asks for `a-package`, and this is what its repository released and what is written down. */
+async function asksForAPackage(
+  version: string,
+  { written = '', kind = 'dependencies' } = {},
+) {
+  const bytes = await packed({
+    name: 'a-package',
+    version: '1.2.3',
+    private: true,
+    bin: { 'a-command': 'a-command.js' },
+  })
+  releases.set(assetOf('1.2.3'), bytes)
+  const versions = { '1.2.3': written || hashOf(bytes) }
+  await writeFile(list, JSON.stringify({ [REPO]: { package: 'a-package', versions } }))
+  await writeFile(
+    join(directory, 'package.json'),
+    JSON.stringify({ name: 'an-app', [kind]: { 'a-package': version } }),
+  )
+  return versions['1.2.3']
+}
+
+it(
+  'names an approved GitHub package as npm would, with the hash written down, and never asks npm for it',
+  async () => {
+    const integrity = await asksForAPackage('1.2.3')
+    expect(await kitsLock()).toMatchObject({ code: 0 })
+    const { packages } = JSON.parse(await lockfile())
+    expect(packages['node_modules/a-package']).toEqual({
+      version: '1.2.3',
+      resolved: 'https://registry.npmjs.org/a-package/-/a-package-1.2.3.tgz',
+      integrity,
+      bin: { 'a-command': 'a-command.js' },
+    })
+    expect(asked).toEqual([])
+    expect((await kitsLock('--check')).code).toBe(0)
+  },
+  LIMIT,
+)
+
+it(
+  'refuses a version of it that is not written down, with the command to run, and one whose file has changed',
+  async () => {
+    await asksForAPackage('1.2.4')
+    const unknown = await kitsLock()
+    expect(unknown.code).toBe(1)
+    expect(unknown.said).toContain('a-package@1.2.4 is not written down')
+    expect(unknown.said).toContain(
+      `Run: node scripts/github-package.mjs add ${REPO} 1.2.4`,
+    )
+
+    await asksForAPackage('1.2.3', { written: 'sha512-before' })
+    const changed = await kitsLock()
+    expect(changed.code).toBe(1)
+    expect(changed.said).toContain('is not the file it was')
+    await expect(lockfile()).rejects.toThrow(/ENOENT/)
+  },
+  LIMIT,
+)
+
+it(
+  'does not ask npm for an approved name that something else brings: a stranger may have it there',
+  async () => {
+    await asksForAPackage('1.2.3', { kind: 'peerDependencies' })
+    expect((await kitsLock()).code).toBe(1)
+    expect(asked).toEqual([])
+    await expect(lockfile()).rejects.toThrow(/ENOENT/)
   },
   LIMIT,
 )

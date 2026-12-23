@@ -24,93 +24,25 @@
 // THE SCAN STILL HAPPENS at each build. It knows a package by its name on npm, so for one that is only
 // here it checks what the package brings with it, and the package itself rests on whose repository it is.
 //
-// The GITHUB_PACKAGE_* settings are for its tests alone.
+// The download and what is checked of it are scripts/lib/github-release.mjs's, which kits-lock.mjs and
+// package-guides.mjs use too. The GITHUB_PACKAGE_* settings are for the tests alone.
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
-import { BadTarball, packageJsonIn } from './lib/npm-tarball.mjs'
+import { writeFile } from 'node:fs/promises'
+import {
+  approved,
+  integrityOf,
+  LIST,
+  refuse,
+  release,
+  sayWhy,
+} from './lib/github-release.mjs'
 
 const env = process.env
-const LIST =
-  env.GITHUB_PACKAGE_LIST ||
-  fileURLToPath(new URL('../infra/verdaccio/from-github.json', import.meta.url))
-const ORIGIN = env.GITHUB_PACKAGE_ORIGIN || 'https://github.com'
 const MIRROR = env.GITHUB_PACKAGE_MIRROR || 'http://127.0.0.1:7108'
 const CONTAINER = env.GITHUB_PACKAGE_CONTAINER || 'manifest-verdaccio'
 const USER = 'manifest-packages'
 const PASSWORDS = '/verdaccio/storage/htpasswd'
-const MOST_BYTES = 25 * 1024 * 1024
-/** npm runs these when it installs. Our builds do not (`--ignore-scripts`), but nor is one needed. */
-const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall']
-
-class Refused extends Error {}
-const refuse = (why) => {
-  throw new Refused(why)
-}
-
-const integrityOf = (bytes) =>
-  `sha512-${createHash('sha512').update(bytes).digest('base64')}`
-
-/**
- * The release's file. GitHub sends a download on to its own store, and nothing else is followed: never
- * another page of github.com, which is where it sends us once a repository is renamed or given away, and
- * whoever has it then is nobody Rich approved.
- */
-async function download(repository, name, version) {
-  let address = `${ORIGIN}/${repository}/releases/download/v${version}/${name}-${version}.tgz`
-  for (let hop = 0; hop < 4; hop++) {
-    const response = await fetch(address, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(60_000),
-    })
-    if (response.status >= 300 && response.status < 400) {
-      const next = new URL(response.headers.get('location') ?? '', address)
-      const store =
-        next.protocol === 'https:' && next.host.endsWith('.githubusercontent.com')
-      if (!store)
-        refuse(
-          `${address} sent us to ${next.host}${next.pathname}, which is not where GitHub keeps a release's files. If the repository has a new name or owner, it must be approved again.`,
-        )
-      address = next.href
-      continue
-    }
-    if (response.status !== 200) refuse(`${address} answered ${response.status}`)
-    const parts = []
-    let length = 0
-    for await (const part of response.body) {
-      length += part.length
-      if (length > MOST_BYTES) refuse(`${address} is over ${MOST_BYTES} bytes`)
-      parts.push(part)
-    }
-    return Buffer.concat(parts)
-  }
-  return refuse(`${address}: sent on too many times`)
-}
-
-/**
- * The package.json inside, once it is what was asked for, and once everything it brings comes from npm by
- * name and version: an address there would be a stranger's file in every app, past the list. `private` is
- * let be: it stops `npm publish`, and nothing else.
- */
-function packageIn(bytes, name, version) {
-  const inside = packageJsonIn(bytes)
-  if (inside.name !== name || inside.version !== version)
-    refuse(`the file holds ${inside.name}@${inside.version}, not ${name}@${version}`)
-  for (const kind of ['dependencies', 'optionalDependencies', 'peerDependencies'])
-    for (const [other, asked] of Object.entries(inside[kind] ?? {}))
-      if (typeof asked !== 'string' || /[:/]/.test(asked))
-        refuse(
-          `${name}@${version} asks for ${other} by an address, not a version: ${asked}`,
-        )
-  const script = INSTALL_SCRIPTS.find((one) => inside.scripts?.[one] !== undefined)
-  if (script)
-    refuse(`${name}@${version} has a script that runs as it installs: ${script}`)
-  // npm takes keys such as `_hasShrinkwrap` for the registry's own word, so none is passed on.
-  return Object.fromEntries(
-    Object.entries(inside).filter(([key]) => !key.startsWith('_')),
-  )
-}
 
 /** Each version the mirror has of a package, and its hash. */
 async function heldOf(name) {
@@ -283,13 +215,7 @@ async function bring(repository, name, version, known) {
     console.log(`${what} is in the mirror already`)
     return known
   }
-  const bytes = await download(repository, name, version)
-  const integrity = integrityOf(bytes)
-  if (known !== undefined && integrity !== known)
-    refuse(
-      `${what}, from ${repository}, is not the file it was: ${integrity}, and ${known} is written down. Ask whoever released it, and give a changed file a new version.`,
-    )
-  const inside = packageIn(bytes, name, version)
+  const { bytes, integrity, inside } = await release(repository, name, version, known)
   if (held !== undefined && held !== integrity)
     refuse(`the mirror already holds a different ${what}: ${held}`)
   if (held === undefined)
@@ -301,7 +227,7 @@ async function bring(repository, name, version, known) {
 }
 
 async function main([command, ...rest]) {
-  const list = JSON.parse(await readFile(LIST, 'utf8'))
+  const list = await approved()
   for (const { package: name } of Object.values(list))
     if (name.startsWith('@'))
       refuse(
@@ -338,7 +264,6 @@ async function main([command, ...rest]) {
 }
 
 main(process.argv.slice(2)).catch((error) => {
-  const said = error instanceof Refused || error instanceof BadTarball
-  console.error(said ? error.message : error)
+  console.error(sayWhy(error))
   process.exit(1)
 })

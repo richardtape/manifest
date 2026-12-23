@@ -9,7 +9,7 @@
 // A piece is a directory <blueprint>/agents/optional/<name>/, and its package is packages/kits/<name>.
 // package.json is the skeleton's with that package added. The lockfile is the skeleton's, given to
 // scripts/kits-lock.mjs, which adds the package and moves nothing else; see it for why, for what needs
-// public npm, and for the hash.
+// public npm or GitHub, and for the hashes.
 //
 // RUN IT AFTER ANY CHANGE to the skeleton's pins or lockfile (run kits-lock.mjs on the skeleton
 // first), or to a file the package ships. packages/kits/optional.test.ts fails until it has been.

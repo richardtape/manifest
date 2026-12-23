@@ -262,7 +262,7 @@ describeDocker('node-ts-mongo@1 builds, deploys and authenticates (Task 12)', ()
      * fallback for it. `ntm_blueprint` is what the credentials were minted for;
      * `app` is what every deploy before 2026-09-09 silently used instead.
      */
-    expect(JSON.parse(await throughEdge('/'))).toEqual({
+    expect(JSON.parse(await throughEdge('/app.json'))).toEqual({
       app: SLUG,
       env: KIND,
       url: `https://${HOST}`,
@@ -274,6 +274,11 @@ describeDocker('node-ts-mongo@1 builds, deploys and authenticates (Task 12)', ()
       // injected no AI rows — the platform's signal, not a manifest read.
       ai: false,
     })
+
+    // The front page, and the components it is made of, out of the package the build installed.
+    expect(await throughEdge('/')).toContain('<ubc-app ')
+    expect(await throughEdge('/ui/ubc.js')).toContain('customElements')
+    expect(await throughEdge('/ui/theme.css')).toContain('--ubc-color-brand')
   }, 300_000)
 
   it('issues a real AuthnRequest from the injected SAML block', async () => {

@@ -457,7 +457,10 @@ async function agentPhase(): Promise<void> {
     const changes: Change[] = at.entries
       .filter((e) => e.type !== 'directory' && !firstPaths.has(e.path))
       .map((e): Change => ({ op: 'delete', path: e.path }))
-    for (const file of ['manifest.yaml', 'server.js']) {
+    // The skeleton's own files that the board writes over: a project made before the skeleton had a front
+    // page has only the first two.
+    const skeletons = ['manifest.yaml', 'server.js', 'public/index.html']
+    for (const file of skeletons.filter((path) => firstPaths.has(path))) {
       const then = await fileAt(client, projectId, file, first.commitSha)
       if ((await fileAt(client, projectId, file, at.commitSha)) !== then)
         changes.push({ op: 'write', path: file, content: then })
@@ -487,9 +490,10 @@ async function agentPhase(): Promise<void> {
     'the tree holds the skeleton’s server.js and manifest.yaml, and no board yet',
     read.paths.includes('server.js') &&
       read.paths.includes('manifest.yaml') &&
-      !read.paths.includes('public/index.html'),
+      !read.paths.includes('public/app.js'),
     read.paths.join(', '),
   )
+  const frontPage = read.paths.includes('public/index.html') ? 'modified' : 'added'
   const base = read.commitSha
   state.baseCommit = base
   console.log(`  base: ${base}`)
@@ -536,7 +540,7 @@ async function agentPhase(): Promise<void> {
   checks.ok(
     'its changes are exactly those five paths',
     changed ===
-      'NOTES.md added, manifest.yaml modified, public/app.js added, public/index.html added, server.js modified',
+      `NOTES.md added, manifest.yaml modified, public/app.js added, public/index.html ${frontPage}, server.js modified`,
     changed,
   )
   checks.ok(

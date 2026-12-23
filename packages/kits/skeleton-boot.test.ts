@@ -27,9 +27,9 @@ import { scaled } from '../control-plane/src/test-timeouts.js'
  * And each package's guide, its own code lifted out of SKILL.md into that server.js: an agent copies
  * it as it stands, so it must start there and do what it says.
  *
- * Stood in for: the MongoDB driver, which here keeps what it is given in an array, and the AI toolkit,
- * which an app with no models never calls. The real ones, in a real container, are
- * `node-ts-mongo.docker.test.ts`'s.
+ * Stood in for: the MongoDB driver, which here keeps what it is given in an array, the AI toolkit,
+ * which an app with no models never calls, and the page components, which are not in this workspace. The
+ * real ones, in a real container, are `node-ts-mongo.docker.test.ts`'s.
  */
 const SIGNIN = fileURLToPath(new URL('./signin/', import.meta.url))
 const LIVE = fileURLToPath(new URL('./live/', import.meta.url))
@@ -87,6 +87,7 @@ export class MongoClient {
   }
 }`,
   'ubc-genai-toolkit-llm': 'export default { LLMModule: class {} }',
+  'ubc-web-components': 'export const assetsDir = import.meta.dirname',
 }
 const LIMIT = scaled(30_000)
 
@@ -119,6 +120,8 @@ beforeAll(async () => {
     )
     await writeFile(join(modules, name, 'index.js'), source)
   }
+  for (const file of ['theme.css', 'ubc.js'])
+    await writeFile(join(modules, 'ubc-web-components', file), `/* ${file} */`)
   await writeFile(join(app, 'idp.crt'), 'never read by these requests')
 
   proofApp = await realpath(await mkdtemp(join(tmpdir(), 'mf-proof-app-')))
@@ -170,6 +173,7 @@ async function boot(extra: Record<string, string>, cwd = app) {
     return {
       status: answer.status,
       location: answer.headers.get('location'),
+      type: answer.headers.get('content-type'),
       body: await answer.text(),
     }
   }
@@ -199,6 +203,13 @@ async function appWith(change: (source: string) => string): Promise<string> {
 }
 const BEFORE = '\napp.use(errorHandler)\n'
 
+/** The cookie of the session `id`, signed as the app signs it. */
+const signedCookie = (id: string) => ({
+  cookie: `connect.sid=${encodeURIComponent(
+    `s:${id}.${createHmac('sha256', 's'.repeat(48)).update(id).digest('base64').replace(/=+$/, '')}`,
+  )}`,
+})
+
 const cwl = () => ({
   SAML_ENVIRONMENT: 'LOCAL',
   SAML_ISSUER: 'https://manifest.example.invalid/sp/chem-labs/staging',
@@ -217,9 +228,13 @@ it(
       status: 200,
       body: '{"status":"ok","mongo":true}',
     })
-    expect(JSON.parse((await ask('/')).body)).toMatchObject({
+    expect(JSON.parse((await ask('/app.json')).body)).toEqual({
       app: 'chem-labs',
+      env: 'staging',
+      url: 'https://chem-labs.example.invalid',
       auth: 'cwl',
+      ai: false,
+      database: 'chem_labs_staging',
     })
     expect(await ask('/me')).toMatchObject({
       status: 401,
@@ -249,10 +264,54 @@ it(
   async () => {
     const ask = await boot({})
     expect((await ask('/healthz')).status).toBe(200)
-    expect(JSON.parse((await ask('/')).body)).toMatchObject({ auth: 'none' })
+    expect(JSON.parse((await ask('/app.json')).body)).toMatchObject({ auth: 'none' })
     expect((await ask('/me')).status).toBe(401)
     for (const path of ['/login', '/login/failed', '/auth/logout'])
       expect((await ask(path)).status, path).toBe(404)
+  },
+  LIMIT,
+)
+
+it.each([
+  ['with CWL', cwl],
+  ['with no sign-in', () => ({})],
+])(
+  'opens on a page made of the components, in words for anybody, signed in or not: an app %s',
+  async (_which, environment) => {
+    const ask = await boot(environment())
+    const page = await ask('/')
+    expect(page).toMatchObject({ status: 200, type: 'text/html; charset=UTF-8' })
+    expect(page.body).toMatch(/<ubc-app [^>]*>[\s\S]*<h1>[\s\S]*<\/ubc-app>/)
+    const words = page.body.replace(/<[^>]*>/g, ' ')
+    expect(words).toMatch(/\bnew\b/)
+    expect(words).toMatch(/nothing in it yet/)
+    expect(words).not.toMatch(
+      /sign|CWL|server|database|deploy|staging|production|sandbox|release|Manifest|container|skeleton/i,
+    )
+    // Everything the page loads is there, for somebody who has not signed in.
+    const loads = [...page.body.matchAll(/(?:href|src)="([^"]+)"/g)].map(([, at]) => at!)
+    expect(loads).toEqual(['/ui/theme.css', '/ui/ubc.js'])
+    expect(await ask('/ui/theme.css')).toMatchObject({
+      status: 200,
+      type: 'text/css; charset=UTF-8',
+      body: '/* theme.css */',
+    })
+    expect(await ask('/ui/ubc.js')).toMatchObject({
+      status: 200,
+      type: expect.stringMatching(/^(text|application)\/javascript/),
+      body: '/* ubc.js */',
+    })
+  },
+  LIMIT,
+)
+
+it(
+  'answers for the components before the session: they load when the sessions cannot be read',
+  async () => {
+    const ask = await boot({ ...cwl(), STUB_KEPT: '{"sessions":null}' })
+    const headers = signedCookie('one')
+    expect((await ask('/', { headers })).status).toBe(500)
+    expect((await ask('/ui/ubc.js', { headers })).status).toBe(200)
   },
   LIMIT,
 )
@@ -343,14 +402,9 @@ it(
       },
       copy,
     )
-    const as = (id: string) => ({
-      cookie: `connect.sid=${encodeURIComponent(
-        `s:${id}.${createHmac('sha256', 's'.repeat(48)).update(id).digest('base64').replace(/=+$/, '')}`,
-      )}`,
-    })
     expect((await ask('/items')).status).toBe(401)
-    expect((await ask('/items', { headers: as('two') })).status).toBe(403)
-    expect(await ask('/items', { headers: as('one') })).toMatchObject({
+    expect((await ask('/items', { headers: signedCookie('two') })).status).toBe(403)
+    expect(await ask('/items', { headers: signedCookie('one') })).toMatchObject({
       status: 200,
       body: '[{"_id":1,"name":"Beaker"}]',
     })
@@ -360,8 +414,8 @@ it(
       headers,
     })
     expect((await ask('/helpers', form())).status).toBe(401)
-    expect((await ask('/helpers', form(as('two')))).status).toBe(403)
-    expect(await ask('/helpers', form(as('one')))).toMatchObject({
+    expect((await ask('/helpers', form(signedCookie('two')))).status).toBe(403)
+    expect(await ask('/helpers', form(signedCookie('one')))).toMatchObject({
       status: 302,
       location: '/helpers',
     })

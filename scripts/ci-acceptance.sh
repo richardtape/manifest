@@ -388,8 +388,10 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # github-fake's `git-http-no-start.test.ts`) and one more in `packages/kits`. RUN: 3581 in the unit tier, 895 in the other two.
 # 4476 -> 4529 and 265 -> 267 (2026-12-23, the same branch): `packages/kits/github-package.test.ts` (16) and
 # `github-package-hostile.test.ts` (37).
-EXPECT_TESTS=4529
-EXPECT_FILES=267
+# 4529 -> 4540 and 267 -> 268 (the same day, the same branch): the page components in every new app. `packages/kits/components.test.ts`
+# (5), and in files that existed: `kits-lock.test.ts` +3, `skeleton-boot.test.ts` +3. COUNTED with `vitest list`, not yet run whole.
+EXPECT_TESTS=4540
+EXPECT_FILES=268
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.
 # EXPECT_DOCTOR 22 -> 23 (2026-10-15, the load rehearsal plan's sitting 2, Task 2): the load generator's image,

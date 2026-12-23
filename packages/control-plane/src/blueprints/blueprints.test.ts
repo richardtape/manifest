@@ -607,6 +607,8 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
       // The contract's two media types: JSON is text, to a client that reads it as a file.
       ['optional/live/package-lock.json', 'text/plain'],
       ['optional/live/package.json', 'text/plain'],
+      ['pieces/components/GUIDE.md', 'text/markdown'],
+      ['pieces/components/SKILL.md', 'text/markdown'],
       ['pieces/signin/SKILL.md', 'text/markdown'],
     ])
     for (const file of pack) {
@@ -617,12 +619,23 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
   it('names in AGENTS.md every piece’s guide the pack has, beside its package, and no other', async () => {
     const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')!
     const agents = pack.find((f) => f.path === 'AGENTS.md')!.content
-    // A row of *The pieces you build with*: | `package` | what it does | `guide` |
-    const rows = [...agents.matchAll(/^\| `(ubc-[a-z-]+)` \|.*\| `([^`]+)` \|$/gm)]
-    const guides = pack.map((f) => f.path).filter((path) => path.endsWith('/SKILL.md'))
-    expect(rows.map((row) => row[2]).sort()).toEqual(guides.sort())
-    for (const [, name, guide] of rows) {
-      const piece = guide!.split('/').at(-2)!
+    // A row of *The pieces you build with*: | `package` | what it does | `guide` | (or two: `guide`, `guide`)
+    const rows = [
+      ...agents.matchAll(/^\| `(ubc-[a-z-]+)` \|.*\| (`[^`]+`(?:, `[^`]+`)*) \|$/gm),
+    ].map(([, name, cell]) => ({
+      name,
+      guides: [...cell!.matchAll(/`([^`]+)`/g)].map(([, path]) => path!),
+    }))
+    const guides = pack.map((f) => f.path).filter((path) => /\/[A-Z]+\.md$/.test(path))
+    expect(rows.flatMap((row) => row.guides).sort()).toEqual(guides.sort())
+    for (const { name, guides: theirGuides } of rows) {
+      const guide = theirGuides[0]!
+      const piece = guide.split('/').at(-2)!
+      if (piece === 'components') {
+        // Not ours, and so not in packages/kits: it comes from an approved GitHub repository.
+        expect(name).toBe('ubc-web-components')
+        continue
+      }
       const { name: theirs } = JSON.parse(
         await readFile(
           join(BLUEPRINTS_ROOT, '../packages/kits', piece, 'package.json'),
@@ -659,6 +672,12 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
       /keep\s+their\s+words,\s+their\s+focus\s+and\s+their\s+place/,
     ])
       expect(section).toMatch(rule)
+    expect(section).toMatch(
+      /made\s+of\s+the\s+components[\s\S]*never\s+a\s+CSS\s+framework/,
+    )
+    expect(section).toMatch(
+      /without\s+`ubc-web-components`\s+keeps\s+the\s+pages\s+it\s+has/,
+    )
   })
 
   it('tells an agent that replaces server.js to keep the form parser CWL sign-in posts to — and the skeleton and the starter keep it', async () => {
@@ -678,9 +697,11 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
       const server = await readFile(join(BLUEPRINTS_ROOT, 'node-ts-mongo', file), 'utf8')
       const line = server.indexOf('\nsignin.mount(app)\n')
       expect(line, file).toBeGreaterThan(-1)
-      expect(server.slice(0, line), file).not.toMatch(
-        /\bapp\.(use|get|post|put|patch|delete|all)\(/,
-      )
+      // The components alone come before it: files anybody may read, which need no session.
+      const before = server
+        .slice(0, line)
+        .replace("\napp.use('/ui', express.static(assetsDir))\n", '\n')
+      expect(before, file).not.toMatch(/\bapp\.(use|get|post|put|patch|delete|all)\(/)
       // The comment says why, just above, where a person replacing the file reads it.
       expect(server.slice(Math.max(0, line - 500), line), file).toMatch(
         /CWL sign-in posts a form: keep this before every route/,

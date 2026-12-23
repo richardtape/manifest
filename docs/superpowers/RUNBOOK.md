@@ -1964,6 +1964,9 @@ written down, so another machine gets the same bytes.
 **Apps install it as any other package.** Their lockfile names `registry.npmjs.org`, and the build asks the mirror. If the
 same file is published to npm later, nothing in the app changes.
 
+**To move the skeleton to another version of `ubc-web-components`:** `add` it, change the two pins, and run three scripts, which
+write the lockfiles and the copies of its guides that the building agent reads: `packages/kits/README.md`, *Changing one*.
+
 **To approve another repository:** add it to that file, and a rule for its package to `infra/verdaccio/config.yaml`, beside
 the one that is there, with no `proxy`. `packages/kits/github-package.test.ts` holds the two alike. Then `make up`, which
 restarts the mirror when its settings have changed. A package with a scope (`@ubc/thing`) is refused: neither the address

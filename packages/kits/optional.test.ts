@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { scaled } from '../control-plane/src/test-timeouts.js'
+import { github, hashOf, list, packed, releases } from './github-package.testing.js'
 
 /**
  * THE PIECES EVERY APP HAS (`blueprints/<blueprint>/agents/pieces/<name>/`): a guide each, for a package
@@ -18,7 +19,8 @@ import { scaled } from '../control-plane/src/test-timeouts.js'
  * `scripts/optional-lock.mjs`.
  *
  * NOTHING HERE USES THE NETWORK. The script is run against a registry that knows what the
- * skeleton's lockfile already says, and our packages from what `npm pack` makes of them. That the
+ * skeleton's lockfile already says, our packages from what `npm pack` makes of them, and in place of an
+ * approved GitHub package's release one packed here from the lockfile's entry for it. That the
  * hash is of the package as it packs now is `kits.test.ts`'s.
  */
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
@@ -26,6 +28,8 @@ const SCRIPT = join(REPO, 'scripts/optional-lock.mjs')
 const BLUEPRINT = join(REPO, 'blueprints/node-ts-mongo')
 const PIECES = ['live']
 const INSTALLED = ['signin']
+/** The piece whose package is not ours: `components.test.ts` holds its guides. */
+const FROM_GITHUB = ['components']
 const LIMIT = scaled(60_000)
 const FIX = 'run: node scripts/optional-lock.mjs blueprints/node-ts-mongo'
 
@@ -44,7 +48,7 @@ const json = async <T>(path: string) => JSON.parse(await text(path)) as T
 
 it.each([
   ['optional', PIECES],
-  ['pieces', INSTALLED],
+  ['pieces', [...FROM_GITHUB, ...INSTALLED]],
 ])('offers in agents/%s exactly the pieces these tests hold', async (kind, names) => {
   // Directories only: Finder leaves a .DS_Store wherever it has looked.
   const entries = await readdir(join(BLUEPRINT, 'agents', kind), { withFileTypes: true })
@@ -161,8 +165,34 @@ describe('scripts/optional-lock.mjs', () => {
     temporary = await mkdtemp(join(tmpdir(), 'mf-optional-'))
     blueprint = join(temporary, 'node-ts-mongo')
     await cp(BLUEPRINT, blueprint, { recursive: true })
+    await standInForGithub()
     return () => rm(temporary, { recursive: true, force: true })
   })
+
+  /**
+   * GitHub has, for each approved package the skeleton installs, a file with the same facts in its
+   * package.json; the copy's lockfiles hold that file's hash in place of the real one's.
+   */
+  async function standInForGithub() {
+    const approved = await json<
+      Record<string, { package: string; versions: Record<string, string> }>
+    >(join(REPO, 'infra/verdaccio/from-github.json'))
+    for (const [repository, { package: name, versions }] of Object.entries(approved)) {
+      const { resolved, integrity, ...facts } = known[`node_modules/${name}`]!
+      expect(resolved).toContain('https://registry.npmjs.org/')
+      const bytes = await packed({ name, ...facts })
+      releases.set(
+        `/${repository}/releases/download/v${facts.version}/${name}-${facts.version}.tgz`,
+        bytes,
+      )
+      versions[facts.version] = hashOf(bytes)
+      for (const lock of ['skeleton', 'agents/optional/live']) {
+        const path = join(blueprint, lock, 'package-lock.json')
+        await writeFile(path, (await text(path)).replace(integrity, hashOf(bytes)))
+      }
+    }
+    await writeFile(list, JSON.stringify(approved))
+  }
 
   const made = (file: string) => join(blueprint, 'agents/optional/live', file)
   const both = async () => [
@@ -173,6 +203,7 @@ describe('scripts/optional-lock.mjs', () => {
   function run(...args: string[]): Promise<{ code: number; said: string }> {
     const env = {
       ...process.env,
+      ...github(),
       KITS_LOCK_UPSTREAM: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
     }
     return new Promise((done) => {

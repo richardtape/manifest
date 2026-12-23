@@ -103,6 +103,12 @@ export async function packed(
 export const assetOf = (version: string, repo = REPO, name = 'a-package') =>
   `/${repo}/releases/download/v${version}/${name}-${version}.tgz`
 
+/** The settings that put the stand-in in GitHub's place, and `list` in the approved list's. */
+export const github = () => ({
+  GITHUB_PACKAGE_LIST: list,
+  GITHUB_PACKAGE_ORIGIN: `${origin}/github`,
+})
+
 export async function command(
   ...args: string[]
 ): Promise<{ code: number; said: string }> {
@@ -111,8 +117,7 @@ export async function command(
       env: {
         PATH: process.env.PATH,
         TMPDIR: folder,
-        GITHUB_PACKAGE_LIST: list,
-        GITHUB_PACKAGE_ORIGIN: `${origin}/github`,
+        ...github(),
         GITHUB_PACKAGE_MIRROR: `${origin}/mirror`,
         // No Docker here: the way in is the stand-in's to grant.
         GITHUB_PACKAGE_PASSWORD: 'for-the-test',
