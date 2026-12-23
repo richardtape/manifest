@@ -2082,7 +2082,10 @@ remove them. Caddy applies, on every route:
 
 - security headers: CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`,
   `frame-ancestors`
-- per-app and per-IP rate limits; request body size caps
+- per-app and per-IP rate limits, sized to the app's audience (§24): per address, per
+  minute, 600 for `solo`, 6,000 for a `class` or the `public`, 12,000 for a
+  `large_course`; 6,000 in sandbox and staging. A class may share one address
+- request body size caps
 - optionally Coraza / OWASP CRS on public production routes
 
 For the length of one load rehearsal (§24), the staging route of the app being
@@ -2807,7 +2810,7 @@ human decision by construction.
 | Hibernation (§11) | yes | not during term | never | never |
 | Backups | weekly | daily | daily | daily |
 | Alerting | none | health only | health + saturation, paged | health + saturation, paged |
-| Edge rate limiting | default | default | tuned | tuned, plus abuse controls |
+| Edge rate limiting, per address, per minute (§20) | 600 | 6,000 | 12,000 | 6,000, plus abuse controls |
 | Extra launch gate | — | — | load rehearsal | load rehearsal + security review |
 
 **Instances are exactly 1, 2, 3 and 3**, each at the manifest's own resources —

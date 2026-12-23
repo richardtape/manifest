@@ -2311,3 +2311,10 @@ Same rule: each answer is Rich's own, given in this session to the context, opti
        approve:** §7, "A second platform setting (§26) names one or more catalogue entries, tried in order — `default-chat-onprem` alone by default"; "A call a fallback answers is charged once, at that
        fallback's price, to the same key. The capable model's provider alone decides whether a request was malformed; a fallback's own refusal passes it to the next. Each fallback's
        `max_classification` must be at least the capable model's; one that is not is left out and the rest kept"; §26, "and its fallbacks, in order".
+
+    On 2026-12-22, in answer to questions put one at a time by `manifest-betterapps` (manifest-app's
+    `docs/plans/2026-12-22-better-apps.md`, *Decided by Rich*), built on the branch `better-apps`:
+    1. **The edge's request limits, and the spec's words for them** ("Yes, limits and spec text"): "per address, per minute: 600 for solo,
+       6,000 for a class or the public, 12,000 for a large course; 6,000 in sandbox and staging. A class may share one address." §20's
+       bullet and §24's row now say it. The cost he accepted: one hostile address can send ten to twenty times as much to that app.
+    2. Our own packages go to public npm, and he publishes them: `ubc-manifest-signin`, `ubc-manifest-live`, `ubc-web-components`.
