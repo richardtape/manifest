@@ -149,6 +149,6 @@ GET /v1/environments/$ENV_ID/incidents, signed in as the project's owner."
   health="$(curl -sS --cacert "$CA" -m 15 "$APP_URL/healthz")"
   case "$health" in
     *'"mongo":true'*) echo "  healthz pings its own database: $health" ;;
-    *) fail "the app is not healthy: $health" ;;
+    *) fail "the app is not healthy: $health — its own log says why" ;;
   esac
 }

@@ -109,7 +109,11 @@ app.get('/healthz', async (_req, res) => {
     await db().command({ ping: 1 })
     res.json({ status: 'ok', mongo: true })
   } catch (error) {
-    res.status(503).json({ status: 'error', message: String(error) })
+    // Why goes to the log alone: the error names the database's host, and anybody may ask here.
+    console.error(
+      JSON.stringify({ level: 'error', msg: 'the database did not answer', error: String(error) }),
+    )
+    res.status(503).json({ status: 'error', mongo: false })
   }
 })
 

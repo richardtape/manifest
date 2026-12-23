@@ -108,7 +108,11 @@ app.get('/healthz', async (_req, res) => {
     await db().command({ ping: 1 })
     res.json({ status: 'ok', mongo: true })
   } catch (error) {
-    res.status(503).json({ status: 'error', message: String(error) })
+    // Why goes to the log alone: the error names the database's host, and anybody may ask here.
+    console.error(
+      JSON.stringify({ level: 'error', msg: 'the database did not answer', error: String(error) }),
+    )
+    res.status(503).json({ status: 'error', mongo: false })
   }
 })
 
@@ -117,9 +121,14 @@ app.get('/me', (req, res) =>
   req.user ? res.json(req.user.user) : res.status(401).json({ error: 'not signed in' }),
 )
 
-// The pages: `public/index.html` is the front page. Anybody can open a file in `public/`, signed in or
-// not, so what only some people may see comes from a route above, with its guard.
-app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))))
+// The front page. To put another in its place, change this route: a second one for `/` is never reached.
+const pub = fileURLToPath(new URL('./public', import.meta.url))
+app.get('/', (_req, res) => res.sendFile('index.html', { root: pub }))
+
+// `public/` is for everybody, whatever guard a route has: a file there answers at more spellings of its
+// address than a route does. A page only some people may open goes in another folder, `pages/`, and is
+// sent by a route with its guard, and so is data. Never put a guard on the address of a file in `public/`.
+app.use(express.static(pub, { index: false }))
 
 // LAST, after every route: what a person sees when one throws — one plain sentence, never
 // Express's development page with this container's paths in it (errors.js says why).

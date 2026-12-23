@@ -243,3 +243,40 @@ it(
   },
   LIMIT,
 )
+
+it(
+  'does not ask npm for a file of an approved name either, whatever name it would be installed under',
+  async () => {
+    await asksForAPackage('1.2.3')
+    for (const address of ['a-package/-/a-package-9.9.9.tgz', '/a-package/-/other.tgz']) {
+      await writeFile(
+        join(directory, 'package.json'),
+        JSON.stringify({
+          name: 'an-app',
+          dependencies: { another: `https://registry.npmjs.org/${address}` },
+        }),
+      )
+      expect((await kitsLock('--allow-new')).code, address).toBe(1)
+      expect(asked, address).toEqual([])
+    }
+    await expect(lockfile()).rejects.toThrow(/ENOENT/)
+  },
+  LIMIT,
+)
+
+it(
+  'takes an approved package that is an optional dependency from its release too',
+  async () => {
+    const integrity = await asksForAPackage('1.2.3', { kind: 'optionalDependencies' })
+    expect(await kitsLock()).toMatchObject({ code: 0 })
+    expect(JSON.parse(await lockfile()).packages['node_modules/a-package']).toMatchObject(
+      {
+        version: '1.2.3',
+        integrity,
+        optional: true,
+      },
+    )
+    expect(asked).toEqual([])
+  },
+  LIMIT,
+)

@@ -115,7 +115,11 @@ async function fromGithub() {
   for (const [repository, { package: name, versions }] of Object.entries(
     await approved(),
   )) {
-    const version = { ...app.devDependencies, ...app.dependencies }[name]
+    const version = {
+      ...app.devDependencies,
+      ...app.dependencies,
+      ...app.optionalDependencies,
+    }[name]
     if (version === undefined) {
       found.set(name, null)
       continue
@@ -163,13 +167,9 @@ async function startRegistry(ours) {
       }
       const path = decodeURIComponent(new URL(request.url, PUBLIC).pathname)
       for (const [name, answers] of ours) {
-        if (answers === null) {
-          if (path !== `/${name}`) continue
-          response.writeHead(404).end('{}')
-          return
-        }
-        const { path: tarball, bytes, document } = answers
-        if (path === `/${name}`) {
+        if (path !== `/${name}` && !path.startsWith(`/${name}/`)) continue
+        const { path: tarball, bytes, document } = answers ?? {}
+        if (document && path === `/${name}`) {
           response.writeHead(200, { 'content-type': 'application/json' })
           response.end(JSON.stringify(document))
           return
@@ -179,6 +179,9 @@ async function startRegistry(ours) {
           response.end(bytes)
           return
         }
+        // Anything else of that name: npm may have a stranger's.
+        response.writeHead(404).end('{}')
+        return
       }
       const answer = await fetch(`${UPSTREAM}${request.url}`, {
         headers: { accept: request.headers.accept ?? '*/*' },

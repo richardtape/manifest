@@ -80,6 +80,22 @@ auth:
 records on it — a CWL login name can change and an email address is not unique
 over time.
 
+### Never guard a file in `public/`
+
+`public/` is for everybody, whatever guard a route has: a file there answers at more spellings
+of its address than a route does. A page only some people may open goes in another folder,
+`pages/`, and is sent by a route with its guard:
+
+```js
+const pages = fileURLToPath(new URL('./pages', import.meta.url))
+app.get('/results', signin.requireStaff, (_req, res) =>
+  res.sendFile('results.html', { root: pages }))
+```
+
+The same for data: a route with its guard sends it. Never put a guard on the address of a file
+in `public/`. In the skeleton's `server.js` the front page is the route for `/`: change that
+one, since a second is never reached.
+
 ### Several copies of your app answer its requests
 
 Several copies of your app run at once in production — two for a class, three for

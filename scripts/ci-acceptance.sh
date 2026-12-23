@@ -392,7 +392,9 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # (5), and in files that existed: `kits-lock.test.ts` +3, `skeleton-boot.test.ts` +3. COUNTED with `vitest list`, not yet run whole.
 # 4540 -> 4545 (the same day, the same branch): `skeleton-boot.test.ts` +3 (no route names the database; two facts the start needs),
 # `components.test.ts` +1 and `blueprints/proof-app-boot.test.ts` +1 (the starter serves the components). COUNTED the same way.
-EXPECT_TESTS=4545
+# 4545 -> 4552 (the same day, the same branch, after a review): `skeleton-boot.test.ts` +4 (a builder's front page, a guarded page, a
+# database that does not answer, twice), `kits-lock.test.ts` +2, `blueprints/blueprints.test.ts` +1. COUNTED the same way.
+EXPECT_TESTS=4552
 EXPECT_FILES=268
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.

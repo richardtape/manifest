@@ -80,7 +80,10 @@ export class MongoClient {
   async close() {}
   db() {
     return {
-      command: async () => ({ ok: 1 }),
+      command: async () => {
+        if (process.env.STUB_PING) throw new Error(process.env.STUB_PING)
+        return { ok: 1 }
+      },
       createCollection: async () => {},
       collection,
     }
@@ -90,6 +93,14 @@ export class MongoClient {
   'ubc-web-components': 'export const assetsDir = import.meta.dirname',
 }
 const LIMIT = scaled(30_000)
+/** What the proof-app starter is told besides, by its own manifest.yaml. */
+const PROOF = {
+  COURSE_CODE: 'CHEM_121',
+  LLM_PROVIDER: 'openai',
+  LLM_ENDPOINT: 'http://models.example.invalid/v1',
+  LLM_API_KEY: 'unused',
+  LLM_DEFAULT_MODEL: 'default-chat',
+}
 
 let app: string
 let proofApp: string
@@ -178,7 +189,12 @@ async function boot(extra: Record<string, string>, cwd = app) {
       body: await answer.text(),
     }
   }
-  return Object.assign(ask, { at, port, started: JSON.parse(startLine()!) as unknown })
+  return Object.assign(ask, {
+    said: () => said,
+    at,
+    port,
+    started: JSON.parse(startLine()!) as unknown,
+  })
 }
 
 /** The code of a guide, as it stands: its `js` blocks, in order. */
@@ -360,11 +376,7 @@ it(
     const ask = await boot(
       {
         ...cwl(),
-        COURSE_CODE: 'CHEM_121',
-        LLM_PROVIDER: 'openai',
-        LLM_ENDPOINT: 'http://models.example.invalid/v1',
-        LLM_API_KEY: 'unused',
-        LLM_DEFAULT_MODEL: 'default-chat',
+        ...PROOF,
       },
       proofApp,
     )
@@ -446,6 +458,102 @@ it(
       status: 302,
       location: '/helpers',
     })
+  },
+  LIMIT,
+)
+
+/** The skeleton's own route for the front page, as a builder finds it. */
+const FRONT = `app.get('/', (_req, res) => res.sendFile('index.html', { root: pub }))\n`
+/** `owner1` runs the app, and is signed in as `one`. */
+const OWNED = {
+  STUB_KEPT: JSON.stringify({
+    sessions: [
+      {
+        _id: 'one',
+        session: JSON.stringify({
+          cookie: { path: '/' },
+          passport: { user: { profile: {}, user: { ubcEduCwlPuid: 'owner1' } } },
+        }),
+      },
+    ],
+  }),
+}
+const ownedByOwner1 = (copy: string) =>
+  writeFile(join(copy, 'config/staff.json'), '{ "puids": ["owner1"], "emails": [] }')
+
+it(
+  'gives the front page to whatever route a builder writes in place of its own, and to no file beside it',
+  async () => {
+    const copy = await appWith((source) =>
+      swap(
+        source,
+        FRONT,
+        `app.get('/', signin.requireStaff, (_req, res) => res.send('for the staff'))\n`,
+      ),
+    )
+    await ownedByOwner1(copy)
+    const ask = await boot({ ...cwl(), ...OWNED }, copy)
+    expect((await ask('/')).status).toBe(401)
+    expect(await ask('/', { headers: signedCookie('one') })).toMatchObject({
+      status: 200,
+      body: 'for the staff',
+    })
+    // The doubled slash is no route's: with an index, the folder's own page would answer.
+    expect((await ask('//')).status).toBe(404)
+  },
+  LIMIT,
+)
+
+it(
+  'runs the pack’s own code for a page only some people may open: refused at every spelling of its address',
+  async () => {
+    const pack = await readFile(join(SKELETON, '../agents/AGENTS.md'), 'utf8')
+    const code = /^```js\n(const pages = [\s\S]*?)^```$/m.exec(pack)?.[1]
+    expect(code).toBeDefined()
+    const copy = await appWith((source) => swap(source, BEFORE, `\n${code}${BEFORE}`))
+    await ownedByOwner1(copy)
+    await mkdir(join(copy, 'pages'))
+    await writeFile(join(copy, 'pages/results.html'), 'the results')
+    const ask = await boot({ ...cwl(), ...OWNED }, copy)
+    expect(await ask('/results', { headers: signedCookie('one') })).toMatchObject({
+      status: 200,
+      body: 'the results',
+    })
+    expect((await ask('/results')).status).toBe(401)
+    for (const path of [
+      '/%72esults',
+      '//results',
+      '/results.html',
+      '/%72esults.html',
+      '//results.html',
+      '/pages/results.html',
+      '/%70ages/results.html',
+      '//pages/results.html',
+      '/public/../pages/results.html',
+      '/..%2fpages/results.html',
+    ]) {
+      const { status, body } = await ask(path)
+      expect([404, 403, 400], path).toContain(status)
+      expect(body, path).not.toContain('the results')
+    }
+  },
+  LIMIT,
+)
+
+it.each([
+  ['skeleton', () => app, {}],
+  ['proof-app starter', () => proofApp, PROOF],
+])(
+  'says in the log, and not to whoever asks, why its database cannot be reached: the %s',
+  async (_which, directory, more) => {
+    const why = 'getaddrinfo ENOTFOUND mf-chem-labs-staging-db'
+    const ask = await boot({ ...cwl(), ...more, STUB_PING: why }, directory())
+    const answer = await ask('/healthz')
+    expect(answer).toMatchObject({
+      status: 503,
+      body: '{"status":"error","mongo":false}',
+    })
+    await expect.poll(() => ask.said()).toContain(why)
   },
   LIMIT,
 )

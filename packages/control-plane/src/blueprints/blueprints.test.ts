@@ -659,6 +659,27 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
     expect(agents).toMatch(/`ubcEduCwlPuid`\s+is\s+the\s+only\s+stable\s+identifier/)
   })
 
+  it('says that public/ is for everybody, and where a page for only some people goes — and the skeleton says it by the line', async () => {
+    const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')!
+    const agents = pack.find((f) => f.path === 'AGENTS.md')!.content
+    const server = await readFile(
+      join(BLUEPRINTS_ROOT, 'node-ts-mongo/skeleton/server.js'),
+      'utf8',
+    )
+    // The comment's own marks are between its words.
+    for (const text of [agents, server.replace(/^\/\/ /gm, '')]) {
+      expect(text).toMatch(
+        /`public\/`\s+is\s+for\s+everybody,\s+whatever\s+guard\s+a\s+route\s+has/,
+      )
+      expect(text).toMatch(
+        /only\s+some\s+people\s+may\s+open\s+goes\s+in\s+another\s+folder,\s+`pages\/`,\s+and\s+is\s+sent\s+by\s+a\s+route\s+with\s+its\s+guard/,
+      )
+      expect(text).toMatch(
+        /Never\s+(?:put\s+)?a\s+guard\s+on\s+the\s+address\s+of\s+a\s+file\s+in\s+`public\/`/,
+      )
+    }
+  })
+
   it('says how a good page works, each rule where a page can be checked against it', async () => {
     const pack = (await loadBlueprints(BLUEPRINTS_ROOT)).knowledgePack('node-ts-mongo@1')!
     const agents = pack.find((f) => f.path === 'AGENTS.md')!.content
