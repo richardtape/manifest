@@ -176,11 +176,14 @@ export function runGit(
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
+    // HEARD FIRST. Out of file descriptors, `spawn` returns a child with no pipes at all and
+    // says why on the next tick: touching a pipe would throw before anyone listened.
+    child.on('error', reject)
+    if (!child.stdin || !child.stdout || !child.stderr) return
     const out: Buffer[] = []
     let err = ''
     child.stdout.on('data', (b: Buffer) => out.push(b))
     child.stderr.on('data', (b: Buffer) => (err += b.toString()))
-    child.on('error', reject)
     const fed = feedStdin(child.stdin, o.input ?? '')
     child.on('close', (code) => {
       void fed.then((unfed) => {

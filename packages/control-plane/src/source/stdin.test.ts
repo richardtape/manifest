@@ -13,12 +13,14 @@ import { feedStdin } from './stdin.js'
  * uncaught exception, which Vitest reports and fails the run for — and which, in the control
  * plane, ends the process.
  *
- * NO RACE: the stand-in CLOSES its stdin and stays alive for a second, so a write larger than
- * the pipe's buffer can only fail — nothing is left that could read it — and it fails while
- * the stand-in is still running.
+ * THE FAILURE IS CERTAIN, its code is not: a write larger than the pipe's buffer, to a
+ * stand-in that has CLOSED its stdin, can only fail. Which code says so depends on what Node
+ * saw first — the refused write (EPIPE) or the child's exit, which abandons the write
+ * (ECANCELED) — so both are accepted.
  */
 const LARGE = 8 * 1024 * 1024
 const WORDS = 'fatal: the stand-in git left early'
+const UNREAD = 'git exited 0 without reading all of its input \\((EPIPE|ECANCELED)\\)'
 const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], {
   encoding: 'utf8',
 }).trim()
@@ -42,7 +44,7 @@ async function standIn(verb: string, early: string): Promise<void> {
   process.env.PATH = `${bin}:${path}`
 }
 const leave = (code: number) => `exec 0<&-\necho '${WORDS}' >&2\nsleep 1\nexit ${code}`
-/** Exits at once while something it started holds its stdin open, unread: no EPIPE at all. */
+/** Exits at once while something it started holds its stdin open: the abandoned write. */
 const orphan = 'exec 3<&0\nsleep 2 <&3 >/dev/null 2>&1 &\nexit 0'
 
 const commit = (message: string) =>
@@ -67,7 +69,9 @@ describe('git leaving before it has read its input', () => {
     await standIn('commit-tree', leave(0))
     await expect(commit('m'.repeat(LARGE))).rejects.toMatchObject({
       code: 'SOURCE_GIT_FAILED',
-      message: `git commit-tree failed (1): ${WORDS} | git exited 0 without reading all of its input (EPIPE)`,
+      message: expect.stringMatching(
+        `^git commit-tree failed \\(1\\): ${WORDS} \\| ${UNREAD}$`,
+      ),
     })
   })
 
@@ -75,7 +79,7 @@ describe('git leaving before it has read its input', () => {
     await standIn('commit-tree', orphan)
     const r = await runGit(bin, ['commit-tree'], { input: 'm'.repeat(LARGE) })
     expect(r.code).toBe(1)
-    expect(r.stderr).toContain('without reading all of its input (ECANCELED)')
+    expect(r.stderr).toMatch(new RegExp(UNREAD))
   })
 
   it('is no failure when there was no input to read', async () => {
@@ -97,7 +101,16 @@ describe('git leaving before it has read its input', () => {
     await standIn('rev-list', leave(0))
     await expect(scanNewCommits(bin, heads, [])).rejects.toMatchObject({
       code: 'SOURCE_GIT_FAILED',
-      message: `git rev-list failed (0): ${WORDS} | git exited 0 without reading all of its input (EPIPE)`,
+      message: expect.stringMatching(
+        `^git rev-list failed \\(0\\): ${WORDS} \\| ${UNREAD}$`,
+      ),
+    })
+  })
+
+  it('says only why, when a git that left a scan unread said nothing', async () => {
+    await standIn('rev-list', 'exec 0<&-\nsleep 1\nexit 0')
+    await expect(scanNewCommits(bin, heads, [])).rejects.toMatchObject({
+      message: expect.stringMatching(`^git rev-list failed \\(0\\): ${UNREAD}$`),
     })
   })
 })

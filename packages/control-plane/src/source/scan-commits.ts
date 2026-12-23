@@ -150,6 +150,9 @@ function gitRead(
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
+    // Heard first, as `runGit` does: a git that could not start may have no pipes.
+    child.on('error', reject)
+    if (!child.stdin || !child.stdout || !child.stderr) return
     const chunks: Buffer[] = []
     let size = 0
     let truncated = false
@@ -168,7 +171,6 @@ function gitRead(
     child.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString()
     })
-    child.on('error', reject)
     const fed = feedStdin(child.stdin, input)
     child.on('close', (code) => {
       void fed.then((unfed) => {
@@ -178,16 +180,15 @@ function gitRead(
           return
         }
         const what = args.find((a) => !a.startsWith('-') && !a.includes('=')) ?? ''
-        const lines = stderr.trim().split('\n').slice(-3)
+        const lines = stderr.trim().split('\n').filter(Boolean).slice(-3)
         // Exit 0 with revisions unread would leave commits marked scanned that nothing read.
         if (code === 0 && unfed !== null) lines.push(unreadInput(unfed))
         // Never swallowed: a scan that could not run fails the sync that asked for it, so
         // the commits are scanned by the next one rather than marked scanned unread.
+        // The message goes on the wire, and a laptop path is not an answer.
+        const said = lines.join(' | ').split(gitDir).join('<repository>')
         reject(
-          new SourceError(
-            'SOURCE_GIT_FAILED',
-            `git ${what} failed (${code}): ${lines.join(' | ')}`,
-          ),
+          new SourceError('SOURCE_GIT_FAILED', `git ${what} failed (${code}): ${said}`),
         )
       })
     })

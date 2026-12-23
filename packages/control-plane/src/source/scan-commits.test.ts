@@ -203,4 +203,16 @@ describe('scanNewCommits — the added lines of new commits, through THE list', 
       unscannable: [],
     })
   })
+
+  it('names no path of this machine when git fails', async () => {
+    const gone = join(work, 'gone.git')
+    const failed = scanNewCommits(gone, ['a'.repeat(40)], [])
+    await expect(failed).rejects.toMatchObject({
+      code: 'SOURCE_GIT_FAILED',
+      message: expect.stringContaining("not a git repository: '<repository>'"),
+    })
+    await expect(failed).rejects.not.toMatchObject({
+      message: expect.stringContaining(work),
+    })
+  })
 })
