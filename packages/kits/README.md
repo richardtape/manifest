@@ -65,10 +65,12 @@ node scripts/github-package.mjs add richardtape/ubc-web-components <version>
 # the version in the skeleton's package.json, and in blueprint.yaml's pinned_dependencies
 node scripts/kits-lock.mjs blueprints/node-ts-mongo/skeleton
 node scripts/optional-lock.mjs blueprints/node-ts-mongo
-node scripts/package-guides.mjs blueprints/node-ts-mongo   # copies the guides, and writes their sha256 beside the hash
+node scripts/package-guides.mjs blueprints/node-ts-mongo   # copies the guides, and writes their sha256 in guides.json
 ```
 
-`components.test.ts` holds the pin, both lockfiles and the guides to that file, without a network.
+`guides.json` here has the version and the sha256 of each guide. `components.test.ts` holds the pin, both lockfiles and
+the guides to it and to the list, without a network. `package-guides.mjs` takes the file the skeleton's lockfile installs,
+from the release while the package is on the list, and from npm once it is off it.
 
 `skeleton-boot.test.ts` lifts the code out of each package's `SKILL.md`, puts it in the skeleton's `server.js` and
 starts it, so a guide and the skeleton cannot part.

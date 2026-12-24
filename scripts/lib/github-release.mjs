@@ -31,6 +31,18 @@ export const sayWhy = (error) =>
 export const integrityOf = (bytes) =>
   `sha512-${createHash('sha512').update(bytes).digest('base64')}`
 
+/** What an address answered, up to the most a package may be. */
+export async function bytesOf(response, address) {
+  const parts = []
+  let length = 0
+  for await (const part of response.body) {
+    length += part.length
+    if (length > MOST_BYTES) refuse(`${address} is over ${MOST_BYTES} bytes`)
+    parts.push(part)
+  }
+  return Buffer.concat(parts)
+}
+
 /**
  * The release's file. GitHub sends a download on to its own store, and nothing else is followed: never
  * another page of github.com, which is where it sends us once a repository is renamed or given away, and
@@ -55,14 +67,7 @@ async function download(repository, name, version) {
       continue
     }
     if (response.status !== 200) refuse(`${address} answered ${response.status}`)
-    const parts = []
-    let length = 0
-    for await (const part of response.body) {
-      length += part.length
-      if (length > MOST_BYTES) refuse(`${address} is over ${MOST_BYTES} bytes`)
-      parts.push(part)
-    }
-    return Buffer.concat(parts)
+    return bytesOf(response, address)
   }
   return refuse(`${address}: sent on too many times`)
 }
