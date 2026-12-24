@@ -258,10 +258,14 @@ a key confined to exactly those models and injects the AI variables:
 
 ```yaml
 ai:
-  models: [default-chat, default-embed]
+  models: [ubc-luna]
   budget:
     project_monthly_usd: 20
 ```
+
+**Which model.** `ubc-luna` answers people's questions, at every level up to `high`. Name `ubc-terra` in its
+place when the instructor asks for a larger model. At `very-high` name `default-chat-onprem` and no other chat
+model: that data stays on-premise. For search by meaning add `default-embed`, up to `medium`.
 
 Then call the blueprint's functions from `ai/llm.js`: `ask(question, puid)`,
 `askStreaming(question, puid, onChunk)` and `embed(texts, puid)`. Every one takes the
