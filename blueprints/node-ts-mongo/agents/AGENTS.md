@@ -304,8 +304,10 @@ person is limited by it yet. Setting it makes the validation carry a
 model, and `ask()` refuses — naming `ai.models` — rather than sending a request that
 is certain to be denied. The same holds the other way round for `embed()`.
 
-**A thinking model streams no text at all.** `onChunk` is never called and the
-answer is empty, with no error. Treat an empty answer as a failure.
+**A thinking model shows nothing until it has thought.** `onChunk` is first called after
+that, so say on the page that an answer is coming. A token limit is spent on the thinking
+too: when it runs out first, `onChunk` is never called and the answer is empty, with no
+error. Set no small limit, and treat an empty answer as a failure.
 
 ---
 
