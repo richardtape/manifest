@@ -395,7 +395,9 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # 4545 -> 4552 (the same day, the same branch, after a review): `skeleton-boot.test.ts` +4 (a builder's front page, a guarded page, a
 # database that does not answer, twice), `kits-lock.test.ts` +2, `blueprints/blueprints.test.ts` +1. COUNTED the same way.
 # 4552 -> 4555 (the same day): `skeleton-boot.test.ts` +3 (the starter's front page is a route; a guarded front page, twice).
-EXPECT_TESTS=4555
+# 4555 -> 4580 (2026-12-24, sign-in 0.1.1 and guides from npm), no new file: all in `packages/kits`, most in `signin/signin.test.ts`,
+# and `components.test.ts` +5. RUN: 3583 in the unit tier, 997 in the other two.
+EXPECT_TESTS=4580
 EXPECT_FILES=268
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.
