@@ -225,6 +225,8 @@ type Running = Strategy & { error(e: unknown): void; success(user: unknown): voi
 const passport = createRequire(import.meta.url)('passport') as {
   _strategy(name: string): Strategy
 }
+const realPassport = () =>
+  passport as unknown as Record<'initialize' | 'session', () => express.RequestHandler>
 
 const open: { close(): Promise<void> }[] = []
 afterEach(async () => {
@@ -579,7 +581,16 @@ describe('what the IdP posts', () => {
     // A new version of the app takes over while they are at the IdP. The page is in the database.
     const since = await start(db.client, STAFF)
     const answer = sign(assertion(request, OWNER), 'Assertion')
-    expect(await post(who, since, answer)).toMatchObject({
+    const landed = await post(who, since, answer)
+    expect(landed).toMatchObject({
+      status: 302,
+      location: `/login/done?to=${encodeURIComponent('/staff?week=3&view=all')}`,
+    })
+    // A browser that kept no cookie is told so. Sent to the page, it would sign in for ever.
+    const forgetful = await browser().ask(since, landed.location!, { accept: PAGE })
+    expect(forgetful).toMatchObject({ status: 401, location: null })
+    expect(forgetful.text).toMatch(/did not keep it/)
+    expect(await who.ask(since, landed.location!, { accept: PAGE })).toMatchObject({
       status: 302,
       location: '/staff?week=3&view=all',
     })
@@ -602,15 +613,61 @@ describe('what the IdP posts', () => {
     '',
     '/login',
     '/login/failed',
+    '/login/done',
+    '/LOGIN/',
     '/auth/logout',
     '/auth/ubcshib/callback',
     `/${'x'.repeat(2_000)}`,
+    `/${'€'.repeat(400)}`,
   ])('never sends a person anywhere but a page of the app: %j', async (to) => {
     const app = await start(database().client, STAFF)
     const who = browser()
     const id = await begin(who, app, `/login?to=${encodeURIComponent(to)}`)
     const answer = sign(assertion(id, OWNER), 'Assertion')
     expect(await post(who, app, answer)).toMatchObject({ status: 302, location: '/' })
+    // The last step takes an address too, and anybody may write that one as well.
+    expect(await who.ask(app, `/login/done?to=${encodeURIComponent(to)}`)).toMatchObject({
+      status: 302,
+      location: '/',
+    })
+  })
+
+  it('starts for a page whose address is too long to keep, and ends on the front page', async () => {
+    const app = await start(database().client, STAFF)
+    const page = await browser().ask(app, `/staff?q=${'%20'.repeat(3_000)}`, {
+      accept: PAGE,
+    })
+    expect(page).toMatchObject({ status: 302, location: '/login' })
+  })
+
+  it('is taken by an app that mounts the handlers itself, and goes on to what it does next', async () => {
+    const { client } = database()
+    await load(INJECTED)
+    const { configureCwl } = await import('./ubcshib.js')
+    const { sessionMiddleware } = await import('./session.js')
+    const app = express()
+    app.use(express.urlencoded({ extended: false }))
+    app.use(sessionMiddleware(client))
+    app.use(realPassport().initialize(), realPassport().session())
+    const cwl = configureCwl(client)
+    app.get('/login', cwl.login)
+    app.post('/auth/ubcshib/callback', cwl.callback, (_req, res) => {
+      res.redirect('/its-own-page')
+    })
+    const server = app.listen(0, '127.0.0.1')
+    await new Promise((ready) => server.once('listening', ready))
+    open.push({
+      close: () => new Promise((closed) => void server.close(() => closed())),
+    })
+    const its = {
+      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    } as App
+    const who = browser()
+    const answer = sign(assertion(await begin(who, its), OWNER), 'Assertion')
+    expect(await post(who, its, answer)).toMatchObject({
+      status: 302,
+      location: '/its-own-page',
+    })
   })
 
   it('never takes the page from what a browser adds to the answer', async () => {

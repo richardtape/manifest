@@ -60,7 +60,7 @@ function refuse(req, res, status, sentence) {
   return res.json({ error: sentence })
 }
 
-/** Longer than any page's address needs to be. */
+/** Longer than any page's address needs to be. A longer one would not fit in what a server accepts. */
 const LONGEST_PAGE = 1_500
 
 /**
@@ -71,18 +71,20 @@ const LONGEST_PAGE = 1_500
  * Read as a browser would read it, which takes a backslash for a slash and drops a tab. What comes
  * out may still begin with two slashes (`/.//evil.example`), which a browser takes for another site.
  */
-function ownPage(to, callback) {
-  if (typeof to !== 'string' || !to.startsWith('/') || to.length > LONGEST_PAGE)
-    return undefined
+function ownPage(to) {
+  if (typeof to !== 'string' || !to.startsWith('/')) return undefined
   const home = new URL(required('MANIFEST_APP_URL')).origin
   if (!URL.canParse(to, home)) return undefined
   const { origin, pathname, search } = new URL(to, home)
-  if (origin !== home || pathname.startsWith('//')) return undefined
+  const page = pathname + search
+  if (origin !== home || page.startsWith('//') || page.length > LONGEST_PAGE)
+    return undefined
   // Not a page to come back to: they would sign in again, or straight out.
   const path = pathname.toLowerCase().replace(/\/$/, '')
-  if (['/login', '/login/failed', '/auth/logout', callback.toLowerCase()].includes(path))
+  const callback = new URL(required('SAML_CALLBACK_URL')).pathname.toLowerCase()
+  if (['/login', '/login/failed', '/login/done', '/auth/logout', callback].includes(path))
     return undefined
-  return pathname + search
+  return page
 }
 
 /**
@@ -136,8 +138,10 @@ export function createSignin({ client, staff }) {
       try {
         if (!person(req)) {
           // An app with no sign-in has no /login to send anybody to.
-          if (CWL_ENABLED && opensAPage(req))
-            return res.redirect(`/login?to=${encodeURIComponent(req.originalUrl)}`)
+          if (CWL_ENABLED && opensAPage(req)) {
+            const to = ownPage(req.originalUrl)
+            return res.redirect(to ? `/login?to=${encodeURIComponent(to)}` : '/login')
+          }
           return refuse(req, res, 401, 'Please sign in first.')
         }
         role = await roleOf(req)
@@ -173,10 +177,25 @@ export function createSignin({ client, staff }) {
       const cwl = configureCwl(client, (user) => records.signedIn(personFrom(user)))
 
       app.get('/login', (req, res, next) =>
-        cwl.login(ownPage(req.query.to, callback))(req, res, next),
+        cwl.loginTo(ownPage(req.query.to))(req, res, next),
       )
       // A POST: SAML's HTTP-POST binding is how the assertion comes back.
-      app.post(callback, cwl.callback)
+      app.post(callback, cwl.callback, (req, res) => {
+        const to = cwl.pageAfter(req)
+        res.redirect(to ? `/login/done?to=${encodeURIComponent(to)}` : '/')
+      })
+      // One step more, to see that the browser kept the sign-in. If it did not, the page they asked for
+      // would send them to sign in again, and round and round with nobody pressing anything.
+      app.get('/login/done', (req, res) =>
+        person(req)
+          ? res.redirect(ownPage(req.query.to) ?? '/')
+          : refuse(
+              req,
+              res,
+              401,
+              'You signed in, but this browser did not keep it. Allow cookies for this site, then try again.',
+            ),
+      )
       app.get('/login/failed', (_req, res) =>
         res.status(401).json({ error: 'sign-in did not complete' }),
       )

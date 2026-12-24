@@ -46,8 +46,8 @@ function required(name) {
  *
  * The library talks to the request cache below by a key and a value alone, so this is how the page
  * reaches the record of the request, and how the answer finds it again. Kept there and nowhere else:
- * it never travels by way of the IdP, a cookie would not come back with the IdP's post, and only an
- * answer the IdP signed for that very request ever uses it.
+ * it never travels by way of the IdP, and a cookie would not come back with the IdP's post. It is a page
+ * of this app's whoever reads it, so the worst a mix-up could do is to open another one.
  */
 const landing = new AsyncLocalStorage()
 
@@ -177,30 +177,31 @@ export function configureCwl(client, signedIn = async () => {}) {
   passport.serializeUser((u, done) => done(null, u))
   passport.deserializeUser((u, done) => done(null, u))
 
+  /** Where each answered sign-in ends, by its request. */
+  const pages = new WeakMap()
   const toTheIdp = passport.authenticate('ubcshib')
   const fromTheIdp = passport.authenticate('ubcshib', {
     failureRedirect: '/login/failed',
   })
 
   return {
-    /**
-     * For your login path: redirects the browser to the IdP. `to` is the page to end on, a path of
-     * this app's that you have checked; undefined, the front page.
-     */
-    login: (to) => (req, res, next) =>
+    /** Mount at your login path. Redirects the browser to the IdP. */
+    login: toTheIdp,
+    /** The same, for a sign-in that ends on `to`: a path of this app's, which you have checked. */
+    loginTo: (to) => (req, res, next) =>
       landing.run({ to }, () => toTheIdp(req, res, next)),
-    /**
-     * Mount at `auth.callback` — a POST, because SAML uses HTTP-POST binding. Signs the person in
-     * and sends them to the page their sign-in was for.
-     */
+    /** Mount at `auth.callback` — a POST, because SAML uses HTTP-POST binding. */
     callback: (req, res, next) => {
       const now = {}
       landing.run(now, () =>
-        fromTheIdp(req, res, (error) =>
-          error ? next(error) : res.redirect(now.to ?? '/'),
-        ),
+        fromTheIdp(req, res, (error) => {
+          if (!error) pages.set(req, now.to)
+          next(error)
+        }),
       )
     },
+    /** After `callback`: the page this sign-in was for, or undefined. */
+    pageAfter: (req) => pages.get(req),
     /**
      * Mount at `auth.logout`, and pass the app's own base URL (MANIFEST_APP_URL).
      *
