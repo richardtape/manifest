@@ -14,19 +14,26 @@ const run = promisify(execFile)
 
 /**
  * WHO MAY PUT A PACKAGE IN THE MIRROR, on a real Verdaccio with the platform's own settings, in a
- * container of its own. packages/kits/github-package.test.ts asks the rest, with stand-ins.
+ * container of its own. One rule is added, as RUNBOOK (*A package from GitHub*) says to for a package that is
+ * approved: this file's, whose name nobody has on npm. packages/kits/github-package.test.ts asks the rest, with stand-ins.
  *
  * The one that matters most is the last: the way in is closed after the command. Emptying Verdaccio's
  * password file does not close it (measured 2026-12-23), and only a real one can show that.
  */
 const CONTAINER = 'mf-package-mirror-test'
-const REPO = 'someone/ubc-web-components'
-const NAME = 'ubc-web-components'
+const REPO = 'someone/mf-package-mirror-test'
+const NAME = 'mf-package-mirror-test'
+const RULE = `  '${NAME}':
+    access: $all
+    publish: manifest-packages
+    unpublish: manifest-packages
+`
 
 describeDocker('the package mirror, and scripts/github-package.mjs', () => {
   let mirror: string
   let github: Server
   let folder: string
+  let config: string
   let bytes: Buffer
   let asked: string[]
 
@@ -46,6 +53,16 @@ describeDocker('the package mirror, and scripts/github-package.mjs', () => {
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'mf-package-mirror-'))
+    config = join(folder, 'config.yaml')
+    const platforms = await readFile(
+      join(REPO_ROOT, 'infra/verdaccio/config.yaml'),
+      'utf8',
+    )
+    expect(platforms.split("  '@*/*':\n")).toHaveLength(2)
+    await writeFile(
+      config,
+      platforms.replace("  '@*/*':\n", () => `${RULE}  '@*/*':\n`),
+    )
     await mkdir(join(folder, 'package'))
     await writeFile(
       join(folder, 'package/package.json'),
@@ -66,10 +83,7 @@ describeDocker('the package mirror, and scripts/github-package.mjs', () => {
     await run('docker', ['rm', '-f', '-v', CONTAINER]).catch(() => undefined)
     await run('docker', [
       ...['run', '-d', '--name', CONTAINER, '-p', '127.0.0.1::4873'],
-      ...[
-        '-v',
-        `${join(REPO_ROOT, 'infra/verdaccio/config.yaml')}:/verdaccio/conf/config.yaml:ro`,
-      ],
+      ...['-v', `${config}:/verdaccio/conf/config.yaml:ro`],
       'verdaccio/verdaccio:6',
     ])
     const { stdout } = await run('docker', ['port', CONTAINER, '4873/tcp'])
@@ -258,16 +272,15 @@ describeDocker('the package mirror, and scripts/github-package.mjs', () => {
   })
 
   it('reads its settings again when they have changed, and is left alone when they have not', async () => {
-    const ensure = async (config: string) =>
+    const ensure = async () =>
       (
         await run('bash', [join(REPO_ROOT, 'infra/lib/ensure-mirror-config.sh')], {
           env: { ...process.env, MIRROR_CONTAINER: CONTAINER, MIRROR_CONFIG: config },
         })
       ).stdout
-    const config = join(REPO_ROOT, 'infra/verdaccio/config.yaml')
     // A mirror that has been up since before there was a marker is started again, once.
-    expect(await ensure(config)).toContain('restarting the package mirror')
-    expect(await ensure(config)).toBe('')
+    expect(await ensure()).toContain('restarting the package mirror')
+    expect(await ensure()).toBe('')
     await run('docker', [
       'exec',
       CONTAINER,
@@ -275,6 +288,6 @@ describeDocker('the package mirror, and scripts/github-package.mjs', () => {
       '-c',
       'echo old > /tmp/manifest-config-sha256',
     ])
-    expect(await ensure(config)).toContain('restarting the package mirror')
+    expect(await ensure()).toContain('restarting the package mirror')
   })
 })
