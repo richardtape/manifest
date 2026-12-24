@@ -61,7 +61,7 @@ const PACKAGES = [
     /** The GPL's text is not to be changed, so the copyright line is not in it. */
     copyright: { file: 'README.md', says: `Copyright (C) 2026 ${OWNER}` },
     name: 'ubc-manifest-signin',
-    version: '0.1.0',
+    version: '0.1.1',
     /** Whose lockfile installs it, and so holds the hash of what is packed here. */
     installedBy: SKELETON,
     make: 'node scripts/kits-lock.mjs blueprints/node-ts-mongo/skeleton',

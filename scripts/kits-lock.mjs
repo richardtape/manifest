@@ -82,6 +82,9 @@ function npm(temporary, args, cwd) {
     userconfig: join(temporary, 'no-user-npmrc'),
     globalconfig: join(temporary, 'no-global-npmrc'),
     'update-notifier': 'false',
+    // It asks a registry of ours, on this machine. Its usual waits, 10 s and then 60, only hide a refusal.
+    'fetch-retry-mintimeout': '200',
+    'fetch-retry-maxtimeout': '1000',
   }
   for (const [name, value] of Object.entries(settings)) env[`npm_config_${name}`] = value
   return run('npm', args, { cwd, env, maxBuffer: 64 * 1024 * 1024 })

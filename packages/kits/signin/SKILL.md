@@ -21,7 +21,7 @@ person is back if listed again; somebody an owner added stays until removed.
 | `signin.requireOwner` | owners pass |
 | `signin.helpers` | `list()`, `add(email)`, `remove(email)` |
 
-Others: a signed-out person's page goes to `/login`, the rest get 401 or 403.
+Others: a signed-out person's page goes to `/login` and back, the rest get 401 or 403.
 
 ```js
 app.get('/items', signin.requireStaff, (req, res, next) =>

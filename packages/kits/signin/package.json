@@ -1,6 +1,6 @@
 {
   "name": "ubc-manifest-signin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "CWL sign-in and roles for an app built on Manifest.",
   "license": "GPL-3.0-only",
   "author": "The University of British Columbia, Learning Technology Innovation Centre",

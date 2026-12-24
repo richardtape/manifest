@@ -128,7 +128,7 @@ pinned_dependencies:
   # Ours (packages/kits/signin): sign-in and roles, installed from public npm rather than copied into
   # each app, so a fix to it reaches an app by a version. It brings nothing this list does not
   # already pin: its own dependencies are these same versions, and a test holds them equal.
-  ubc-manifest-signin: 0.1.0
+  ubc-manifest-signin: 0.1.1
   # The page components (Rich, 2026-12-23): the elements and the stylesheet every page is made of, which
   # the skeleton serves at /ui. It has no dependency. It is NOT ON NPM: it comes from the GitHub repository
   # richardtape/ubc-web-components, which Rich approved, by way of our own mirror

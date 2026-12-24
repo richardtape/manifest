@@ -3,6 +3,7 @@
 //
 // `Strategy` is taken from the default import because passport-ubcshib is CommonJS: it has no named
 // export to import.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { readFileSync } from 'node:fs'
 import passport from 'passport'
 import ubcshib from 'passport-ubcshib'
@@ -40,6 +41,16 @@ function required(name) {
   return value
 }
 
+/**
+ * The page a sign-in ends on, while one request is being answered: `{ to }`.
+ *
+ * The library talks to the request cache below by a key and a value alone, so this is how the page
+ * reaches the record of the request, and how the answer finds it again. Kept there and nowhere else:
+ * it never travels by way of the IdP, a cookie would not come back with the IdP's post, and only an
+ * answer the IdP signed for that very request ever uses it.
+ */
+const landing = new AsyncLocalStorage()
+
 /** The SAML library's own request-id expiry (`requestIdExpirationPeriodMs`): eight hours. */
 const SAML_REQUEST_TTL_SECONDS = 8 * 60 * 60
 
@@ -68,7 +79,8 @@ function samlRequestCache(client) {
       await requests.deleteOne({ _id: key, createdAt: { $lte: liveSince() } })
       const createdAt = new Date()
       try {
-        await requests.insertOne({ _id: key, value, createdAt })
+        const to = landing.getStore()?.to
+        await requests.insertOne({ _id: key, value, createdAt, ...(to ? { to } : {}) })
       } catch (error) {
         // Already issued and still live: the library is told so, as its own cache tells it.
         if (error?.code === 11000) return null
@@ -79,6 +91,8 @@ function samlRequestCache(client) {
     async getAsync(key) {
       await indexed
       const found = await requests.findOne({ _id: key, createdAt: { $gt: liveSince() } })
+      const now = landing.getStore()
+      if (found && now) now.to = found.to
       return found ? found.value : null
     },
     async removeAsync(key) {
@@ -163,11 +177,30 @@ export function configureCwl(client, signedIn = async () => {}) {
   passport.serializeUser((u, done) => done(null, u))
   passport.deserializeUser((u, done) => done(null, u))
 
+  const toTheIdp = passport.authenticate('ubcshib')
+  const fromTheIdp = passport.authenticate('ubcshib', {
+    failureRedirect: '/login/failed',
+  })
+
   return {
-    /** Mount at your login path. Redirects the browser to the IdP. */
-    login: passport.authenticate('ubcshib'),
-    /** Mount at `auth.callback` — a POST, because SAML uses HTTP-POST binding. */
-    callback: passport.authenticate('ubcshib', { failureRedirect: '/login/failed' }),
+    /**
+     * For your login path: redirects the browser to the IdP. `to` is the page to end on, a path of
+     * this app's that you have checked; undefined, the front page.
+     */
+    login: (to) => (req, res, next) =>
+      landing.run({ to }, () => toTheIdp(req, res, next)),
+    /**
+     * Mount at `auth.callback` — a POST, because SAML uses HTTP-POST binding. Signs the person in
+     * and sends them to the page their sign-in was for.
+     */
+    callback: (req, res, next) => {
+      const now = {}
+      landing.run(now, () =>
+        fromTheIdp(req, res, (error) =>
+          error ? next(error) : res.redirect(now.to ?? '/'),
+        ),
+      )
+    },
     /**
      * Mount at `auth.logout`, and pass the app's own base URL (MANIFEST_APP_URL).
      *

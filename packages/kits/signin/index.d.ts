@@ -23,7 +23,7 @@ export interface Signin {
   person(req: Request): { puid: string; email: string; name: string } | null
   /** Read from the database on every call. */
   roleOf(req: Request): Promise<'owner' | 'helper' | null>
-  /** Owners and helpers. 401 signed out, 403 otherwise; a page request is sent to /login. */
+  /** Owners and helpers. 401 signed out, 403 otherwise; a page request is sent to /login, and back to that page. */
   requireStaff: RequestHandler
   /** Owners only. */
   requireOwner: RequestHandler

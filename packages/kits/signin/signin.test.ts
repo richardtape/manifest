@@ -480,8 +480,8 @@ describe('what the IdP posts', () => {
       .join('')}</saml:AttributeStatement></saml:Assertion></samlp:Response>`
 
   /** Starts a sign-in and answers the id of its request, which any browser can read. */
-  async function begin(who: Browser, app: App): Promise<string> {
-    const { location } = await who.ask(app, '/login')
+  async function begin(who: Browser, app: App, path = '/login'): Promise<string> {
+    const { location } = await who.ask(app, path)
     const request = new URL(location!).searchParams.get('SAMLRequest')!
     return / ID="([^"]+)"/.exec(
       inflateRawSync(Buffer.from(request, 'base64')).toString('utf8'),
@@ -569,6 +569,64 @@ describe('what the IdP posts', () => {
     expect(await statusOf(who, app, '/owner')).toBe(200)
   })
 
+  it('takes a person to the page they asked for, even by a copy started since', async () => {
+    const db = database()
+    const before = await start(db.client, STAFF)
+    const who = browser()
+    const refused = await who.ask(before, '/staff?week=3&view=all', { accept: PAGE })
+    expect(refused.status).toBe(302)
+    const request = await begin(who, before, refused.location!)
+    // A new version of the app takes over while they are at the IdP. The page is in the database.
+    const since = await start(db.client, STAFF)
+    const answer = sign(assertion(request, OWNER), 'Assertion')
+    expect(await post(who, since, answer)).toMatchObject({
+      status: 302,
+      location: '/staff?week=3&view=all',
+    })
+    expect(await statusOf(who, since)).toBe(200)
+    // It was that sign-in's alone: the next one, for no page, ends on the front page.
+    const next = browser()
+    const again = sign(assertion(await begin(next, since), OWNER), 'Assertion')
+    expect((await post(next, since, again)).location).toBe('/')
+  })
+
+  it.each([
+    'https://evil.example/x',
+    '//evil.example/x',
+    '/\\evil.example/x',
+    '/.//evil.example/x',
+    '/a/..//evil.example/x',
+    '/\t/evil.example/x',
+    'javascript:alert(1)',
+    'staff',
+    '',
+    '/login',
+    '/login/failed',
+    '/auth/logout',
+    '/auth/ubcshib/callback',
+    `/${'x'.repeat(2_000)}`,
+  ])('never sends a person anywhere but a page of the app: %j', async (to) => {
+    const app = await start(database().client, STAFF)
+    const who = browser()
+    const id = await begin(who, app, `/login?to=${encodeURIComponent(to)}`)
+    const answer = sign(assertion(id, OWNER), 'Assertion')
+    expect(await post(who, app, answer)).toMatchObject({ status: 302, location: '/' })
+  })
+
+  it('never takes the page from what a browser adds to the answer', async () => {
+    const app = await start(database().client, STAFF)
+    const who = browser()
+    const answer = sign(assertion(await begin(who, app), OWNER), 'Assertion')
+    const landed = await who.ask(app, '/auth/ubcshib/callback?to=/staff', {
+      form: {
+        SAMLResponse: Buffer.from(answer).toString('base64'),
+        RelayState: '/staff',
+        to: '/staff',
+      },
+    })
+    expect(landed).toMatchObject({ status: 302, location: '/' })
+  })
+
   it('arrives at the path the platform registered, wherever manifest.yaml put it', async () => {
     const app = await start(database().client, STAFF, {
       ...INJECTED,
@@ -636,7 +694,10 @@ describe('the guards', () => {
         }
         const page = await who.ask(app, path, { accept: PAGE })
         if (expected === 401)
-          expect(page).toMatchObject({ status: 302, location: '/login' })
+          expect(page).toMatchObject({
+            status: 302,
+            location: `/login?to=${encodeURIComponent(path)}`,
+          })
         else expect(page.status).toBe(expected)
         if (expected === 403) {
           expect(page.type).toMatch(/^text\/plain/)
@@ -651,7 +712,7 @@ describe('the guards', () => {
     const app = await start(database().client)
     expect(
       await browser().ask(app, '/staff', { method: 'HEAD', accept: PAGE }),
-    ).toMatchObject({ status: 302, location: '/login' })
+    ).toMatchObject({ status: 302, location: '/login?to=%2Fstaff' })
   })
 
   it('refuse everybody, owners too, when the database cannot answer', async () => {

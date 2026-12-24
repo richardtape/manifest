@@ -60,6 +60,31 @@ function refuse(req, res, status, sentence) {
   return res.json({ error: sentence })
 }
 
+/** Longer than any page's address needs to be. */
+const LONGEST_PAGE = 1_500
+
+/**
+ * The page a person asked for before they signed in, when it is one of this app's own; otherwise
+ * undefined, and they land on the front page. `/login?to=` is anybody's to write, so a link must
+ * never be able to send somebody who has just signed in to another site.
+ *
+ * Read as a browser would read it, which takes a backslash for a slash and drops a tab. What comes
+ * out may still begin with two slashes (`/.//evil.example`), which a browser takes for another site.
+ */
+function ownPage(to, callback) {
+  if (typeof to !== 'string' || !to.startsWith('/') || to.length > LONGEST_PAGE)
+    return undefined
+  const home = new URL(required('MANIFEST_APP_URL')).origin
+  if (!URL.canParse(to, home)) return undefined
+  const { origin, pathname, search } = new URL(to, home)
+  if (origin !== home || pathname.startsWith('//')) return undefined
+  // Not a page to come back to: they would sign in again, or straight out.
+  const path = pathname.toLowerCase().replace(/\/$/, '')
+  if (['/login', '/login/failed', '/auth/logout', callback.toLowerCase()].includes(path))
+    return undefined
+  return pathname + search
+}
+
 /**
  * Protection against a request another site makes in somebody's browser, for the whole app.
  *
@@ -111,7 +136,8 @@ export function createSignin({ client, staff }) {
       try {
         if (!person(req)) {
           // An app with no sign-in has no /login to send anybody to.
-          if (CWL_ENABLED && opensAPage(req)) return res.redirect('/login')
+          if (CWL_ENABLED && opensAPage(req))
+            return res.redirect(`/login?to=${encodeURIComponent(req.originalUrl)}`)
           return refuse(req, res, 401, 'Please sign in first.')
         }
         role = await roleOf(req)
@@ -146,9 +172,11 @@ export function createSignin({ client, staff }) {
       samlEnvironment()
       const cwl = configureCwl(client, (user) => records.signedIn(personFrom(user)))
 
-      app.get('/login', cwl.login)
+      app.get('/login', (req, res, next) =>
+        cwl.login(ownPage(req.query.to, callback))(req, res, next),
+      )
       // A POST: SAML's HTTP-POST binding is how the assertion comes back.
-      app.post(callback, cwl.callback, (_req, res) => res.redirect('/'))
+      app.post(callback, cwl.callback)
       app.get('/login/failed', (_req, res) =>
         res.status(401).json({ error: 'sign-in did not complete' }),
       )
