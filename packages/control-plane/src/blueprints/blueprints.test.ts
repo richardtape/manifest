@@ -632,7 +632,7 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
       const guide = theirGuides[0]!
       const piece = guide.split('/').at(-2)!
       if (piece === 'components') {
-        // Not ours, and so not in packages/kits: it comes from an approved GitHub repository.
+        // Not ours, and so not in packages/kits.
         expect(name).toBe('ubc-web-components')
         continue
       }
