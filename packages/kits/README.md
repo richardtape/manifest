@@ -68,6 +68,16 @@ node scripts/optional-lock.mjs blueprints/node-ts-mongo
 node scripts/package-guides.mjs blueprints/node-ts-mongo   # copies the guides, and writes their sha256 in guides.json
 ```
 
+Once it is on npm and off the list (RUNBOOK, the same section), `kits-lock.mjs` moves it no more, and npm does:
+
+```bash
+# the version in the skeleton's package.json, and in blueprint.yaml's pinned_dependencies
+(cd blueprints/node-ts-mongo/skeleton && npm install --package-lock-only --ignore-scripts)
+node scripts/kits-lock.mjs blueprints/node-ts-mongo/skeleton --check   # and look at the diff: only its lines may move
+node scripts/optional-lock.mjs blueprints/node-ts-mongo
+node scripts/package-guides.mjs blueprints/node-ts-mongo
+```
+
 `guides.json` here has the version and the sha256 of each guide. `components.test.ts` holds the pin, both lockfiles and
 the guides to it and to the list, without a network. `package-guides.mjs` takes the file the skeleton's lockfile installs,
 from the release while the package is on the list, and from npm once it is off it.
