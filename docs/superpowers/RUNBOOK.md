@@ -1948,8 +1948,8 @@ mirror first. Only the repositories Rich has approved can supply one, each a sin
 `infra/verdaccio/from-github.json`.
 
 ```bash
-node scripts/github-package.mjs add richardtape/ubc-web-components 0.1.0-rc.1
-#   ubc-web-components@0.1.0-rc.1 is in the mirror, from richardtape/ubc-web-components: sha512-…
+node scripts/github-package.mjs add <owner/repository> <version>
+#   <package>@<version> is in the mirror, from <owner/repository>: sha512-…
 #   Its hash is written in …/from-github.json: commit it.
 ```
 
@@ -1964,15 +1964,26 @@ written down, so another machine gets the same bytes.
 **Apps install it as any other package.** Their lockfile names `registry.npmjs.org`, and the build asks the mirror. If the
 same file is published to npm later, nothing in the app changes.
 
-**To move the skeleton to another version of `ubc-web-components`:** `add` it, change the two pins, and run three scripts, which
-write the lockfiles and the copies of its guides that the building agent reads: `packages/kits/README.md`, *Changing one*.
+**To approve another repository:** add it to that file, which names none now, and a rule for its package to
+`infra/verdaccio/config.yaml`, before the rules for every name. `packages/kits/github-package.test.ts` holds the two alike.
+Then `make up`, which restarts the mirror when its settings have changed. A package with a scope (`@ubc/thing`) is
+refused: neither the address of its file nor the mirror's rules are made for one.
 
-**To approve another repository:** add it to that file, and a rule for its package to `infra/verdaccio/config.yaml`, beside
-the one that is there, with no `proxy`. `packages/kits/github-package.test.ts` holds the two alike. Then `make up`, which
-restarts the mirror when its settings have changed. A package with a scope (`@ubc/thing`) is refused: neither the address
-of its file nor the mirror's rules are made for one.
+```json
+{ "owner/repository": { "package": "its-name", "versions": {} } }
+```
 
-**When the package is on npm for good:** take it out of both files, and `make up`.
+```yaml
+  'its-name':
+    access: $all
+    publish: manifest-packages
+    unpublish: manifest-packages
+```
+
+**When the package is on npm for good:** take it out of both files, and `make up`. `ubc-web-components` was the first to
+(December 2026). The mirror keeps a version it was given, and serves it beside npm's, so an app that pins one still
+builds. `make seed` no longer puts such a version back: a mirror whose storage has been emptied does not have it, and
+an app that pins it must first move to a version npm has.
 
 **Nobody else can add to the mirror**, and `make verify` says so. Every package on npm is still there on request, with no
 list and no password: the mirror fetches it the first time it is asked for. The scan runs on every build whatever a

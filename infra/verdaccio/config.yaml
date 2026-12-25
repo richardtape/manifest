@@ -17,14 +17,10 @@ uplinks:
 # version of one, and every build trusts what is here. Reading, and fetching from npm on request, need no
 # password.
 packages:
-  # FROM GITHUB (infra/verdaccio/from-github.json): one rule for each package on that list, before the
-  # rules for every name, and with NO `proxy`: npm is never asked for it, so whoever takes the same name
-  # there is never installed in its place. packages/kits/github-package.test.ts holds the two alike.
-  # Once the package is on npm for good, take it off the list and take its rule out.
-  'ubc-web-components':
-    access: $all
-    publish: manifest-packages
-    unpublish: manifest-packages
+  # FROM GITHUB (infra/verdaccio/from-github.json, which names none now): one rule for each package on that
+  # list goes here, before the rules for every name, and with NO `proxy`: npm is never asked for it, so whoever
+  # takes the same name there is never installed in its place. packages/kits/github-package.test.ts holds the
+  # two alike. RUNBOOK, *A package from GitHub*, has the lines.
   '@*/*':
     access: $all
     publish: manifest-packages

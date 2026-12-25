@@ -29,7 +29,7 @@ const BLUEPRINT = join(REPO, 'blueprints/node-ts-mongo')
 const PIECES = ['live']
 const INSTALLED = ['signin']
 /** The piece whose package is not ours: `components.test.ts` holds its guides. */
-const FROM_GITHUB = ['components']
+const NOT_OURS = ['components']
 const LIMIT = scaled(60_000)
 const FIX = 'run: node scripts/optional-lock.mjs blueprints/node-ts-mongo'
 
@@ -48,7 +48,7 @@ const json = async <T>(path: string) => JSON.parse(await text(path)) as T
 
 it.each([
   ['optional', PIECES],
-  ['pieces', [...FROM_GITHUB, ...INSTALLED]],
+  ['pieces', [...NOT_OURS, ...INSTALLED]],
 ])('offers in agents/%s exactly the pieces these tests hold', async (kind, names) => {
   // Directories only: Finder leaves a .DS_Store wherever it has looked.
   const entries = await readdir(join(BLUEPRINT, 'agents', kind), { withFileTypes: true })
