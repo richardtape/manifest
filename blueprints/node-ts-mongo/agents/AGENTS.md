@@ -258,10 +258,14 @@ a key confined to exactly those models and injects the AI variables:
 
 ```yaml
 ai:
-  models: [default-chat, default-embed]
+  models: [ubc-luna]
   budget:
     project_monthly_usd: 20
 ```
+
+**Which model.** `ubc-luna` answers people's questions, at every level up to `high`. Name `ubc-terra` in its
+place when the instructor asks for a larger model. At `very-high` name `default-chat-onprem` and no other chat
+model: that data stays on-premise. For search by meaning add `default-embed`, up to `medium`.
 
 Then call the blueprint's functions from `ai/llm.js`: `ask(question, puid)`,
 `askStreaming(question, puid, onChunk)` and `embed(texts, puid)`. Every one takes the
@@ -300,8 +304,10 @@ person is limited by it yet. Setting it makes the validation carry a
 model, and `ask()` refuses — naming `ai.models` — rather than sending a request that
 is certain to be denied. The same holds the other way round for `embed()`.
 
-**A thinking model streams no text at all.** `onChunk` is never called and the
-answer is empty, with no error. Treat an empty answer as a failure.
+**A thinking model shows nothing until it has thought.** `onChunk` is first called after
+that, so say on the page that an answer is coming. A token limit is spent on the thinking
+too: when it runs out first, `onChunk` is never called and the answer is empty, with no
+error. Set no small limit, and treat an empty answer as a failure.
 
 ---
 
