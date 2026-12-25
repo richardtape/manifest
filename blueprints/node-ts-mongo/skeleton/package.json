@@ -12,6 +12,6 @@
     "passport-ubcshib": "0.1.7",
     "ubc-genai-toolkit-llm": "0.7.4",
     "ubc-manifest-signin": "0.1.1",
-    "ubc-web-components": "0.3.0"
+    "ubc-web-components": "0.3.1"
   }
 }

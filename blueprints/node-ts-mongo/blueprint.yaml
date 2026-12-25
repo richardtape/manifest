@@ -133,4 +133,4 @@ pinned_dependencies:
   # the skeleton serves at /ui. It has no dependency. It is on npm, from the GitHub repository
   # richardtape/ubc-web-components, which Rich approved.
   # When this moves: packages/kits/README.md, *Changing one*, has the commands.
-  ubc-web-components: 0.3.0
+  ubc-web-components: 0.3.1
