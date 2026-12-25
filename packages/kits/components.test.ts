@@ -57,7 +57,7 @@ it('are guided by the package’s own files, byte for byte, of the version the s
   expect(guides, FIX).toMatchObject({ piece: 'components', version: await pin() })
   // Directories and files alike: Finder leaves a .DS_Store wherever it has looked.
   const there = (await readdir(GUIDES)).filter((name) => name !== '.DS_Store').sort()
-  expect(there).toEqual(['GUIDE.md', 'SKILL.md'])
+  expect(there).toEqual(['EXTRAS.md', 'GUIDE.md', 'SKILL.md'])
   const hashes = await Promise.all(
     there.map(async (file) => [file, sha256(await readFile(join(GUIDES, file)))]),
   )

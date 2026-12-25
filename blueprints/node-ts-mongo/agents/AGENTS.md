@@ -18,7 +18,7 @@ What is installed is installed so that you do not write it again. Look in the ap
 | `package.json` has | What it does | Its guide, in this pack |
 |---|---|---|
 | `ubc-manifest-signin` | CWL sign-in, sessions, who runs the app | `pieces/signin/SKILL.md` |
-| `ubc-web-components` | the elements and the look of every page | `pieces/components/SKILL.md`, `pieces/components/GUIDE.md` |
+| `ubc-web-components` | the elements and the look of every page | `pieces/components/SKILL.md`, `pieces/components/GUIDE.md`, `pieces/components/EXTRAS.md` |
 | `ubc-manifest-live` | open pages follow a change as it happens | `optional/live/SKILL.md` |
 
 **Never import a piece `package.json` does not have**: the app would not start. An app
@@ -149,8 +149,9 @@ the error that explains it.
 ## How a good page works
 
 **Pages are made of the components in `ubc-web-components`**, which the skeleton serves at `/ui`: never a
-CSS framework, or a set of elements, of the app's own. Its two guides say which element is for what. An
-app without `ubc-web-components` keeps the pages it has.
+CSS framework, or a set of elements, of the app's own. Its guides say which element is for what:
+`EXTRAS.md` has what few pages need, such as a chat, files or a timer, and holds from version 0.3.0 on, so look in
+`package.json` first. An app without `ubc-web-components` keeps the pages it has.
 
 - **One main thing on a page**, and its heading says what. A second main thing is a
   second page.

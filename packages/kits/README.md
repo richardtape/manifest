@@ -56,7 +56,7 @@ A package every app has puts its guide in the pack as `blueprints/node-ts-mongo/
 names each guide.
 
 **The page components are not ours, and not here:** `ubc-web-components` comes from npm. Its guides,
-`agents/pieces/components/SKILL.md` and `GUIDE.md`, are the package's own files, byte for byte, under their own name.
+`agents/pieces/components/SKILL.md`, `GUIDE.md` and `EXTRAS.md`, are the package's own files, byte for byte, under their own name.
 `kits-lock.mjs` moves only what is ours, so npm moves this one:
 
 ```bash

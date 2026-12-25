@@ -16,12 +16,12 @@ app.use('/ui', express.static(assetsDir))
 | Projector | `ubc-stage` |
 | Counts | `ubc-chart`: `rows` = `[{label, count}]` |
 | What people wrote | `ubc-cards`: `items` = `[{id, text, by, lang, hidden}]`. Projector: newest 8 |
-| Records | `ubc-table` around a `<table>`. No links in cells: `columns`, `rows` |
-| Saved, failed, nothing yet | `ubc-message kind="saved\|failed\|empty"` around the words. Set `hidden = true` before each try, `false` to show |
-| Choose; marked answers | `ubc-choice kind="one\|many\|rating"`. Marks: in the guide |
-| Write an answer | `ubc-writing name="…" max="500"` around `<label>` and `<textarea>` |
+| Records | `ubc-table` around `<table>`. No links in cells: `columns`, `rows` |
+| Saved, failed, empty | `ubc-message kind="saved\|failed\|empty"`. `hidden = true` before a try, then `false` |
+| Choose; book a time; marked answers | `ubc-choice kind="one\|many\|rating"`. Marks: in the guide |
+| Write an answer | `ubc-writing name="…" max="500"` around label and `<textarea>` |
 
-`GUIDE.md` has a section on each element.
+`GUIDE.md`: a section on each. `EXTRAS.md`: chat (`ubc-chat`, `ubc-turn`), AI text (`ubc-prose`, `ubc-sources`, `ubc-cite`), a join code, steps, files (`ubc-upload`), a timer (`ubc-timer`), maths, molecules, diagrams.
 
 Phone:
 ```html
@@ -74,7 +74,7 @@ const rows = await fetch('results.json').then((r) => r.ok && r.json()).catch(() 
 if (rows) table.rows = rows
 else document.querySelector('ubc-message').hidden = false
 ```
-Projector, same head. Its script sets `rows` whenever there is new data:
+Projector, same head. Its script sets `rows`:
 ```html
 <script type="module" src="projector.js"></script>
 <ubc-stage>
@@ -83,15 +83,15 @@ Projector, same head. Its script sets `rows` whenever there is new data:
   <p slot="aside">Join at <strong>poll.example.ca</strong></p>
 </ubc-stage>
 ```
-To hide cards: `<ubc-cards moderate>` on the presenter's page only. On `ubc-moderate`, save its `detail` (`{id, hidden}`), then set `items`.
+To hide cards: `<ubc-cards moderate>`, presenter only.
 
 Colour: after `theme.css`, load `own.css` with `:root { --ubc-color-brand: #00703c }`. Alone, it keeps words readable.
 
 A page that updates by itself needs a Pause button (projector: `slot="aside"`).
 
 ## Mistakes
-1. A full bar is the sum. When each row has the same limit, set `total` to it. If people choose several: the number of people.
-2. Data as an attribute. Set the property: the whole list. A setting (`total`) is both.
+1. A full bar is the sum. If each row has the same limit, set `total` to it. People choose several: the number of people.
+2. Data as an attribute. Set the property, the whole list.
 3. `ubc-stage` in `ubc-app`. Write the public join address, not `location`.
 4. Never send a right answer to a page that asks, or a hidden card to the class.
 5. On the server, escape people's words in HTML. Never write data in a `<script>`.

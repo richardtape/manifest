@@ -607,6 +607,7 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
       // The contract's two media types: JSON is text, to a client that reads it as a file.
       ['optional/live/package-lock.json', 'text/plain'],
       ['optional/live/package.json', 'text/plain'],
+      ['pieces/components/EXTRAS.md', 'text/markdown'],
       ['pieces/components/GUIDE.md', 'text/markdown'],
       ['pieces/components/SKILL.md', 'text/markdown'],
       ['pieces/signin/SKILL.md', 'text/markdown'],
