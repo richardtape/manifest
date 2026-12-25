@@ -21,6 +21,13 @@ The frame of a page for a phone or a laptop.
 
 Put `slot="nav"` on each main link, `slot="aside"` on things beside the content, and `slot="footer"` on the footer. The frame marks the link to the open page.
 
+- `slot="bar"`: one short thing in the bar, such as a code or a count. Never one that a person can regret pressing.
+- `bar-place`: where it is on a wide window. `"name"` suits words about the app, `"person"` the person's work, `"end"` what people look for.
+- `bar-look`: `"plain"` for quiet facts, `"filled"` for what changes, `"block"` for what a room reads. Colours: `--ubc-bar-background`, `--ubc-bar-text`.
+- A link in the header with its own background: set `--ubc-header-text` on that link too. On a phone, its own text colour does not count.
+- `menu`: the menu of a narrow window. `"over"` suits most apps, `"push"` many short links, `"full"` apps used on phones.
+- `data-ubc-band` on a part of the content sets it apart: its colour reaches both edges. `data-ubc-band="wide"` suits a wide table or chart. Set `--ubc-band-background` and `--ubc-band-text` together.
+
 ## ubc-stage
 A page for a projector. It makes its words as large as the window allows. Put it alone in the page, never in `ubc-app`.
 
@@ -183,7 +190,7 @@ An answer in the words of the person. Put it in a `<form method="post">` with a 
 ```
 
 - `name`: the same on the element and on the textarea.
-- `max`: the most characters. Do not write `maxlength`. Write `required` on the textarea only.
+- `max`: the most characters. The server checks it too, and refuses a longer text. Do not write `maxlength`. Write `required` on the textarea only.
 - `keep="answer-1"`: keeps a draft in this browser until the form is sent. Use another value for each question. Write `autocomplete="off"` on the textarea too.
 
 When a script sends the words, call `clear()` on the element after the server has them. That removes the draft.
