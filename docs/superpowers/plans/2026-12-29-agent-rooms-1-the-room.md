@@ -129,3 +129,5 @@ Refusals are a `RoomError` with a code: `ROOM_NOT_RUNNING`, `ROOM_IMAGE_MISSING`
 - [ ] A fresh reviewer on the most capable model, given the code and not our reasons, as somebody who wants out of the room. Each finding is mended with a test that failed first.
 
 ## What executing this plan found
+
+- **Task 1, npm through the door (2026-12-29):** asked as `registry.npmjs.org` over https, a mirror of our own hands out npm's addresses, and npm 11 fetches them through the door by itself. `npm install qrcode@1.5.4`: 29 of 29 `resolved` are `https://registry.npmjs.org/`, and `npm ci` from an empty cache passes. So the app's rewriting of addresses is not needed in a room.

@@ -57,6 +57,8 @@ export default defineWorkspace([
         // Our two npm packages, held to what they would publish. No database: each test packs,
         // unpacks and imports under a temporary directory.
         'packages/kits/**/*.test.ts',
+        // The door of an agent's room (the agent rooms plan, step 1): it runs as it is written, with no build.
+        'packages/door/src/**/*.test.mjs',
       ],
       // `ubc-manifest-live` on a real MongoDB. This tier starts none, and no test here may skip itself, so
       // the file is left out: the docker tier runs it, on a MongoDB of its own

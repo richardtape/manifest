@@ -1,0 +1,10 @@
+{
+  "name": "@manifest/door",
+  "version": "0.1.0",
+  "description": "The one way out of an agent's room: a model for the agent, models for the app it tries, and the package mirror. It alone holds the key.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.mjs"
+  }
+}
