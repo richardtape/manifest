@@ -493,7 +493,7 @@ describe('the console’s data layer against manifest-mock', () => {
       const ended = await a.endAgentSession(fixtures.AGENT_SESSION_ID, a.newKey())
       expect(ended.state).toBe('ended')
       const budget = await a.getAgentBudget()
-      expect(budget.monthlyUsd).toBe(10)
+      expect(budget.monthlyUsd).toBe(50)
 
       const intake = await a.startIntakeSession(a.newKey())
       expect(intake.key).toBe('sk-mock-not-a-real-key')

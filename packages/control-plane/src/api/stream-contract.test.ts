@@ -93,6 +93,10 @@ const PUBLISHED_ELSEWHERE = {
   'project.deleted':
     'api/lifecycle.test.ts — deleteProject, and releases/delete.docker.test.ts',
   'sso.deregistered': 'sso/registration.docker.test.ts — the real IdP',
+  // The agent rooms plan, step 2: this lifecycle opens no room.
+  'agent_room.opened': 'rooms/service.test.ts, and api/rooms.test.ts — openAgentRoom',
+  'agent_room.stopped': 'rooms/service.test.ts — restAgentRoom, and the look',
+  'agent_room.removed': 'rooms/service.test.ts — removeAgentRoom, and the look',
   // The launch path plan's Task 7: published when a raised classification (or the builder setting)
   // withdraws a model from a live session, and this lifecycle's project is never raised.
   'agent_session.narrowed':

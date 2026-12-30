@@ -8,6 +8,7 @@ import {
   type StreamRegistry,
 } from '../observability/index.js'
 import { registerEventRoutes } from './routes/events.js'
+import { MOST_SAID, registerRoomSockets } from './routes/room-sockets.js'
 import Fastify, {
   type FastifyInstance,
   type FastifyReply,
@@ -48,6 +49,7 @@ import type { SamlSp } from '../identity/index.js'
 import type { AiKeyService, LiteLlmClient, ModelCatalogue } from '../ai/index.js'
 import type { BuildRunner, Retirer } from '../releases/index.js'
 import type { LoadRehearsalRuns, Reviewer } from '../launch/index.js'
+import type { RoomsService } from '../rooms/index.js'
 import { registryTokenRoutes } from './routes/registry-token.js'
 import { webhookRoutes } from './routes/webhooks.js'
 import { registerRoutes } from './contract/route.js'
@@ -146,6 +148,8 @@ export interface ServerDeps {
    * held, at the moment it goes. ONE per process, built at boot beside the bus, for the bus's reason.
    */
   streams: StreamRegistry
+  /** Agents' rooms (the agent rooms plan, step 2): ONE per process, started at boot before the first request. */
+  rooms: RoomsService
   /**
    * THE CONTROL PLANE'S FIRST BACKGROUND WORK (P4c Task 7): what drains and removes
    * the instances a deploy replaced. ONE per process, like the bus, and built at boot
@@ -267,7 +271,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   await app.register(cookie)
   // Before any route: its `onRoute` hook is what turns a route with a `wsHandler` into
   // one that can upgrade, and a hook added after a route never sees that route.
-  await app.register(websocket)
+  await app.register(websocket, { options: { maxPayload: MOST_SAID } })
 
   /**
    * Fastify does not parse `application/x-www-form-urlencoded` by default, and the
@@ -533,6 +537,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   registerRoutes(app, deps, ROUTE_DEFINITIONS)
   await registerAuthRoutes(app, deps)
   await registerEventRoutes(app, deps)
+  registerRoomSockets(app, deps)
 
   return app
 }

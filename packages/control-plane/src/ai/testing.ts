@@ -589,6 +589,7 @@ export function fakeLiteLlm(): FakeLiteLlm {
       return {
         key: `hash-of-${k.alias}`,
         info: {
+          key_alias: k.alias,
           models: [...k.models],
           user_id: k.userId,
           max_budget: k.maxBudget,

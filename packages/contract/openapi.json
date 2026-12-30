@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Manifest",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "description": "Manifest's public API. Resource routes are under /v1, and a breaking change gets a new prefix beside it. Response objects may gain fields under /v1, so a client ignores fields it does not know. Every mutation carries an Idempotency-Key, and a mutation made with a session also carries Origin."
   },
   "servers": [
@@ -61,6 +61,10 @@
       "description": "A project, its three environments, its members, and the validation of its manifest.yaml."
     },
     {
+      "name": "rooms",
+      "description": "Closed rooms for agents that work on an app: open one for a piece of work, talk to a program in it, put files in, and stop or remove it. What runs there reaches the models its session holds and the package mirror, and nothing else."
+    },
+    {
       "name": "secrets",
       "description": "The values of an app’s declared secrets, per environment — set and cleared, and never read back."
     },
@@ -92,9 +96,9 @@
                   "$ref": "#/components/schemas/AgentBudget"
                 },
                 "example": {
-                  "monthlyUsd": 10,
+                  "monthlyUsd": 50,
                   "spentUsd": 0.65,
-                  "remainingUsd": 9.35,
+                  "remainingUsd": 49.35,
                   "resetsAt": "2026-10-01T00:00:00.000Z",
                   "unavailable": null
                 }
@@ -118,6 +122,663 @@
           "REQUEST_INVALID",
           "UNAUTHENTICATED"
         ]
+      }
+    },
+    "/v1/agent-rooms/{roomId}": {
+      "delete": {
+        "operationId": "removeAgentRoom",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Remove a room, with every file in it",
+        "description": "For work that is done or set aside. Nothing of the room is kept, saved or not. A person may remove any room of their project; a delegated token only those of the person it acts for.",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+            "required": true,
+            "schema": {
+              "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One per user action, and the same key when retrying that action.",
+            "schema": {
+              "type": "string",
+              "minLength": 8
+            }
+          },
+          {
+            "name": "Manifest-Admin-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRoomRemoved"
+                },
+                "example": {
+                  "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "ADMIN_REASON_REQUIRED",
+          "CSRF_ORIGIN_REFUSED",
+          "FORBIDDEN",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "IDEMPOTENCY_KEY_REUSED",
+          "INTERNAL",
+          "NOT_FOUND",
+          "PROJECT_ARCHIVED",
+          "RATE_LIMITED",
+          "REQUEST_BODY_TOO_LARGE",
+          "REQUEST_INVALID",
+          "REQUEST_MEDIA_TYPE_UNSUPPORTED",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_WALL_TOO_WEAK",
+          "UNAUTHENTICATED"
+        ]
+      },
+      "get": {
+        "operationId": "getAgentRoom",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "One room",
+        "description": "Whether it runs, when it was last used, and until when it is kept.",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+            "required": true,
+            "schema": {
+              "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRoom"
+                },
+                "example": {
+                  "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                  "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                  "person": {
+                    "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                    "name": "Bio Prof"
+                  },
+                  "work": "conversation-42",
+                  "image": "agent",
+                  "state": "stopped",
+                  "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                  "inDoubt": false,
+                  "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                  "keptUntil": "2027-01-06T08:12:31.120Z",
+                  "createdAt": "2026-12-30T08:01:02.004Z"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: INTERNAL, NOT_FOUND, RATE_LIMITED, REQUEST_INVALID, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "INTERNAL",
+          "NOT_FOUND",
+          "RATE_LIMITED",
+          "REQUEST_INVALID",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_WALL_TOO_WEAK",
+          "UNAUTHENTICATED"
+        ]
+      },
+      "patch": {
+        "operationId": "setAgentRoom",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Say what has changed about a room",
+        "description": "`level`: the app’s files now say this data level. The models that the app being tried may ask are worked out again, and the room must be running. `inDoubt`: you cannot tell whether its last save landed, or now you can.",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+            "required": true,
+            "schema": {
+              "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One per user action, and the same key when retrying that action.",
+            "schema": {
+              "type": "string",
+              "minLength": 8
+            }
+          },
+          {
+            "name": "Manifest-Admin-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAgentRoomRequest"
+              },
+              "example": {
+                "level": "high"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRoom"
+                },
+                "example": {
+                  "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                  "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                  "person": {
+                    "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                    "name": "Bio Prof"
+                  },
+                  "work": "conversation-42",
+                  "image": "agent",
+                  "state": "running",
+                  "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                  "inDoubt": false,
+                  "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                  "keptUntil": null,
+                  "createdAt": "2026-12-30T08:01:02.004Z"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, AI_BACKEND_UNAVAILABLE, AI_CATALOGUE_DISABLED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_NOT_RUNNING, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "ADMIN_REASON_REQUIRED",
+          "AI_BACKEND_UNAVAILABLE",
+          "AI_CATALOGUE_DISABLED",
+          "CSRF_ORIGIN_REFUSED",
+          "FORBIDDEN",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "IDEMPOTENCY_KEY_REUSED",
+          "INTERNAL",
+          "NOT_FOUND",
+          "PROJECT_ARCHIVED",
+          "RATE_LIMITED",
+          "REQUEST_BODY_TOO_LARGE",
+          "REQUEST_INVALID",
+          "REQUEST_MEDIA_TYPE_UNSUPPORTED",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_NOT_RUNNING",
+          "ROOM_WALL_TOO_WEAK",
+          "UNAUTHENTICATED"
+        ]
+      }
+    },
+    "/v1/agent-rooms/{roomId}/door": {
+      "get": {
+        "operationId": "watchRoomDoor",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Hear what is asked at a room’s door (WebSocket)",
+        "description": "Upgrades to a WebSocket that carries a line for each call at the door of a room of yours that runs: which model, how many tokens, how long, and how it went. Give the number of the last line you had as `after`, and you are first sent those you missed, the newest 5,000 at most.",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `n` of the last line you had. Without it, every line that is still kept.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching Protocols."
+          },
+          "426": {
+            "description": "This endpoint is a WebSocket; a plain GET is answered ROOM_UPGRADE_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused before the upgrade, as an error envelope: CSRF_ORIGIN_REFUSED, FORBIDDEN, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_INVALID, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_NOT_RUNNING, ROOM_UPGRADE_REQUIRED, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "CSRF_ORIGIN_REFUSED",
+          "FORBIDDEN",
+          "INTERNAL",
+          "NOT_FOUND",
+          "PROJECT_ARCHIVED",
+          "RATE_LIMITED",
+          "REQUEST_INVALID",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_NOT_RUNNING",
+          "ROOM_UPGRADE_REQUIRED",
+          "ROOM_WALL_TOO_WEAK",
+          "UNAUTHENTICATED"
+        ],
+        "x-manifest-websocket": {
+          "frame": {
+            "$ref": "#/components/schemas/RoomDoorLine"
+          },
+          "maxBufferedBytes": 1048576,
+          "closeCodes": {
+            "1000": "It is over: the program ended, or the room was stopped or removed.",
+            "1006": "The upgrade was refused with an HTTP status, or the connection dropped. A plain GET of the same URL answers the refusal, or `426` when there is none.",
+            "1011": "The platform failed. A program that ran was ended.",
+            "1013": "You fell behind, or the program did not take what you wrote.",
+            "4401": "The credential was revoked or expired. A program that ran was ended.",
+            "4403": "The upgrade carried a session from another origin.",
+            "4404": "Not found — or not yours."
+          }
+        }
+      }
+    },
+    "/v1/agent-rooms/{roomId}/files": {
+      "put": {
+        "operationId": "putRoomFiles",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Write files into a room",
+        "description": "Writes files over what is there, in a room that runs. To read files out, run a program that prints them (`runInRoom`): what it prints is a stranger’s, so check it as you would an upload.",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+            "required": true,
+            "schema": {
+              "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One per user action, and the same key when retrying that action.",
+            "schema": {
+              "type": "string",
+              "minLength": 8
+            }
+          },
+          {
+            "name": "Manifest-Admin-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutRoomFilesRequest"
+              },
+              "example": {
+                "where": "workspace",
+                "files": [
+                  {
+                    "path": "src/hello.ts",
+                    "base64": "ZXhwb3J0IHt9Cg=="
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "They are there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomFilesPut"
+                },
+                "example": {
+                  "written": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_NOT_RUNNING, ROOM_PATH_REFUSED, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "ADMIN_REASON_REQUIRED",
+          "CSRF_ORIGIN_REFUSED",
+          "FORBIDDEN",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "IDEMPOTENCY_KEY_REUSED",
+          "INTERNAL",
+          "NOT_FOUND",
+          "PROJECT_ARCHIVED",
+          "RATE_LIMITED",
+          "REQUEST_BODY_TOO_LARGE",
+          "REQUEST_INVALID",
+          "REQUEST_MEDIA_TYPE_UNSUPPORTED",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_NOT_RUNNING",
+          "ROOM_PATH_REFUSED",
+          "ROOM_WALL_TOO_WEAK",
+          "UNAUTHENTICATED"
+        ]
+      }
+    },
+    "/v1/agent-rooms/{roomId}/rest": {
+      "post": {
+        "operationId": "restAgentRoom",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Stop a room, and keep it",
+        "description": "Ends what runs there, takes the key from its door, and gives its place to the next in the line. Its files, conversations and database are kept. Well for one that is stopped. A person may stop any room of their project; a delegated token only those of the person it acts for.",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+            "required": true,
+            "schema": {
+              "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One per user action, and the same key when retrying that action.",
+            "schema": {
+              "type": "string",
+              "minLength": 8
+            }
+          },
+          {
+            "name": "Manifest-Admin-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The room, stopped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRoom"
+                },
+                "example": {
+                  "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                  "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                  "person": {
+                    "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                    "name": "Bio Prof"
+                  },
+                  "work": "conversation-42",
+                  "image": "agent",
+                  "state": "stopped",
+                  "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                  "inDoubt": false,
+                  "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                  "keptUntil": "2027-01-06T08:12:31.120Z",
+                  "createdAt": "2026-12-30T08:01:02.004Z"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "ADMIN_REASON_REQUIRED",
+          "CSRF_ORIGIN_REFUSED",
+          "FORBIDDEN",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "IDEMPOTENCY_KEY_REUSED",
+          "INTERNAL",
+          "NOT_FOUND",
+          "PROJECT_ARCHIVED",
+          "RATE_LIMITED",
+          "REQUEST_BODY_TOO_LARGE",
+          "REQUEST_INVALID",
+          "REQUEST_MEDIA_TYPE_UNSUPPORTED",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_WALL_TOO_WEAK",
+          "UNAUTHENTICATED"
+        ]
+      }
+    },
+    "/v1/agent-rooms/{roomId}/run": {
+      "get": {
+        "operationId": "runInRoom",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Run a program in a room, and talk with it (WebSocket)",
+        "description": "Upgrades to a WebSocket for ONE program, in a room of yours that runs. Your first message is its command; each message after is a line for its standard input, or its end. You are sent each line it prints, and then how it ended. Closing the socket ends the program. Read what you are sent: while you do not, the program is made to wait. A line of more than 16 MB breaks the talk off.",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "description": "The room’s id, from `openAgentRoom` or `listAgentRooms`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching Protocols."
+          },
+          "426": {
+            "description": "This endpoint is a WebSocket; a plain GET is answered ROOM_UPGRADE_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused before the upgrade, as an error envelope: CSRF_ORIGIN_REFUSED, FORBIDDEN, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_INVALID, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_NOT_RUNNING, ROOM_UPGRADE_REQUIRED, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "CSRF_ORIGIN_REFUSED",
+          "FORBIDDEN",
+          "INTERNAL",
+          "NOT_FOUND",
+          "PROJECT_ARCHIVED",
+          "RATE_LIMITED",
+          "REQUEST_INVALID",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_NOT_RUNNING",
+          "ROOM_UPGRADE_REQUIRED",
+          "ROOM_WALL_TOO_WEAK",
+          "UNAUTHENTICATED"
+        ],
+        "x-manifest-websocket": {
+          "send": {
+            "$ref": "#/components/schemas/RoomTalkIn"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/RoomTalkOut"
+          },
+          "closeCodes": {
+            "1000": "It is over: the program ended, or the room was stopped or removed.",
+            "1006": "The upgrade was refused with an HTTP status, or the connection dropped. A plain GET of the same URL answers the refusal, or `426` when there is none.",
+            "1011": "The platform failed. A program that ran was ended.",
+            "1013": "You fell behind, or the program did not take what you wrote.",
+            "4400": "A message was not one of those that may be sent, or no command came.",
+            "4401": "The credential was revoked or expired. A program that ran was ended.",
+            "4403": "The upgrade carried a session from another origin.",
+            "4404": "Not found — or not yours."
+          }
+        }
       }
     },
     "/v1/agent-sessions/{sessionId}": {
@@ -1806,7 +2467,7 @@
                   "openapi": "3.1.0",
                   "info": {
                     "title": "Manifest",
-                    "version": "1.10.0"
+                    "version": "1.11.0"
                   },
                   "paths": {}
                 }
@@ -2746,6 +3407,209 @@
           "REQUEST_BODY_TOO_LARGE",
           "REQUEST_INVALID",
           "REQUEST_MEDIA_TYPE_UNSUPPORTED",
+          "UNAUTHENTICATED"
+        ]
+      }
+    },
+    "/v1/projects/{projectId}/agent-rooms": {
+      "get": {
+        "operationId": "listAgentRooms",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "A project’s rooms",
+        "description": "Every room of this project that is kept, whosever it is, the newest first: which run, and until when each of the others is kept.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "The project’s id, from `listProjects` or `createProject`.",
+            "required": true,
+            "schema": {
+              "description": "The project’s id, from `listProjects` or `createProject`.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rooms.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRoomList"
+                },
+                "example": {
+                  "rooms": [
+                    {
+                      "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                      "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                      "person": {
+                        "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                        "name": "Bio Prof"
+                      },
+                      "work": "conversation-42",
+                      "image": "agent",
+                      "state": "running",
+                      "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                      "inDoubt": false,
+                      "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                      "keptUntil": null,
+                      "createdAt": "2026-12-30T08:01:02.004Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: INTERNAL, NOT_FOUND, RATE_LIMITED, REQUEST_INVALID, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "INTERNAL",
+          "NOT_FOUND",
+          "RATE_LIMITED",
+          "REQUEST_INVALID",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_WALL_TOO_WEAK",
+          "UNAUTHENTICATED"
+        ]
+      },
+      "post": {
+        "operationId": "openAgentRoom",
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Open a room for an agent, or wake it",
+        "description": "A closed place for one piece of your work on this project: a shell, your files, a database, and one way out — its door, which alone holds the model key. Asked again with the same `work`, it is the same room, with these orders. When as many run as the platform has room for, or you have another open, the answer is `waiting` with your place in the line: ask again every few seconds, each time with a NEW Idempotency-Key. A room is stopped after 45 minutes without use, and removed with its files 7 days after its last.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "The project’s id, from `listProjects` or `createProject`.",
+            "required": true,
+            "schema": {
+              "description": "The project’s id, from `listProjects` or `createProject`.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One per user action, and the same key when retrying that action.",
+            "schema": {
+              "type": "string",
+              "minLength": 8
+            }
+          },
+          {
+            "name": "Manifest-Admin-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAgentRoomRequest"
+              },
+              "example": {
+                "work": "conversation-42",
+                "image": "agent",
+                "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                "key": "sk-example-not-a-real-key",
+                "agentModel": "default-chat",
+                "level": "medium"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The room, open; or a place in the line.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRoomOpened"
+                },
+                "example": {
+                  "state": "new",
+                  "place": null,
+                  "room": {
+                    "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                    "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                    "person": {
+                      "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                      "name": "Bio Prof"
+                    },
+                    "work": "conversation-42",
+                    "image": "agent",
+                    "state": "running",
+                    "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                    "inDoubt": false,
+                    "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                    "keptUntil": null,
+                    "createdAt": "2026-12-30T08:01:02.004Z"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, AI_BACKEND_UNAVAILABLE, AI_CATALOGUE_DISABLED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_IMAGE_MISSING, ROOM_IMAGE_NOT_ALLOWED, ROOM_KEY_MISMATCH, ROOM_MODEL_NOT_HELD, ROOM_SESSION_INVALID, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-manifest-error-codes": [
+          "ADMIN_REASON_REQUIRED",
+          "AI_BACKEND_UNAVAILABLE",
+          "AI_CATALOGUE_DISABLED",
+          "CSRF_ORIGIN_REFUSED",
+          "FORBIDDEN",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "IDEMPOTENCY_KEY_REUSED",
+          "INTERNAL",
+          "NOT_FOUND",
+          "PROJECT_ARCHIVED",
+          "RATE_LIMITED",
+          "REQUEST_BODY_TOO_LARGE",
+          "REQUEST_INVALID",
+          "REQUEST_MEDIA_TYPE_UNSUPPORTED",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_IMAGE_MISSING",
+          "ROOM_IMAGE_NOT_ALLOWED",
+          "ROOM_KEY_MISMATCH",
+          "ROOM_MODEL_NOT_HELD",
+          "ROOM_SESSION_INVALID",
+          "ROOM_WALL_TOO_WEAK",
           "UNAUTHENTICATED"
         ]
       }
@@ -4495,6 +5359,40 @@
               "via": "session",
               "userId": "6f1c1d2e-8a4b-4c3d-9e2f-1a2b3c4d5e6f",
               "tokenId": null
+            }
+          },
+          {
+            "type": "agent_room.opened",
+            "description": "A room began to run: the closed place where an agent works on this project’s app, for one person and one piece of work.",
+            "example": {
+              "roomId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57",
+              "state": "new",
+              "image": "agent",
+              "via": "token",
+              "userId": "6f1c1d2e-8a4b-4c3d-9e2f-1a2b3c4d5e6f",
+              "tokenId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57"
+            }
+          },
+          {
+            "type": "agent_room.stopped",
+            "description": "A room was stopped. What ran in it ended, and its files are kept: `openAgentRoom` wakes it.",
+            "example": {
+              "roomId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57",
+              "reason": "idle",
+              "via": "session",
+              "userId": "6f1c1d2e-8a4b-4c3d-9e2f-1a2b3c4d5e6f",
+              "tokenId": null
+            }
+          },
+          {
+            "type": "agent_room.removed",
+            "description": "A room was removed, with every file in it. Not published for a deleted project, whose last event is `project.deleted`.",
+            "example": {
+              "roomId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57",
+              "reason": "asked",
+              "via": "token",
+              "userId": "6f1c1d2e-8a4b-4c3d-9e2f-1a2b3c4d5e6f",
+              "tokenId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57"
             }
           }
         ],
@@ -10651,6 +11549,196 @@
         ],
         "additionalProperties": false
       },
+      "AgentRoom": {
+        "description": "One agent’s room: a closed place for one person’s piece of work.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "The room.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "projectId": {
+            "description": "The project whose app is worked on in it.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "person": {
+            "description": "Whom its agent works for. Nobody else may work in it.",
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "Their user id.",
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              "name": {
+                "description": "Their display name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "work": {
+            "description": "The caller’s own name for the piece of work.",
+            "type": "string"
+          },
+          "image": {
+            "description": "The name of the image it was made of last.",
+            "type": "string"
+          },
+          "state": {
+            "description": "A stopped room keeps its files: `openAgentRoom` wakes it.",
+            "type": "string",
+            "enum": [
+              "running",
+              "stopped"
+            ]
+          },
+          "sessionId": {
+            "description": "The agent session whose key its door has, or had last.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inDoubt": {
+            "description": "Whether its last save may not have landed, so that it is kept longer.",
+            "type": "boolean"
+          },
+          "lastUsedAt": {
+            "description": "The last line in or out of a program, or call at its door. Up to 30 seconds behind while it runs.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+          },
+          "keptUntil": {
+            "description": "When it is removed with its files, unless it is opened before; null while it runs.",
+            "anyOf": [
+              {
+                "description": "An instant, ISO 8601 in UTC.",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "description": "When it was first opened.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "person",
+          "work",
+          "image",
+          "state",
+          "sessionId",
+          "inDoubt",
+          "lastUsedAt",
+          "keptUntil",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "AgentRoomList": {
+        "description": "A project’s rooms.",
+        "type": "object",
+        "properties": {
+          "rooms": {
+            "description": "Every room of the project that is kept, the newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRoom"
+            }
+          }
+        },
+        "required": [
+          "rooms"
+        ],
+        "additionalProperties": false
+      },
+      "AgentRoomOpened": {
+        "description": "A room that is open, or a place in the line for one.",
+        "type": "object",
+        "properties": {
+          "state": {
+            "description": "`new`: made, with nothing in it. `as-it-was`: open, with its files, conversations and database as they were left. `waiting`: not open yet.",
+            "type": "string",
+            "enum": [
+              "new",
+              "as-it-was",
+              "waiting"
+            ]
+          },
+          "place": {
+            "description": "On `waiting`: your place in the line, from 1. Ask again every few seconds with a NEW Idempotency-Key: a place is lost after 30 seconds without asking.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "room": {
+            "description": "The room; null for work that waits and has never had one.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentRoom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "place",
+          "room"
+        ],
+        "additionalProperties": false
+      },
+      "AgentRoomRemoved": {
+        "description": "A room that is no more, with every file it held.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "The room that was removed.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
       "AgentSession": {
         "description": "One agent’s model session: its key’s bounds, and what it has spent.",
         "type": "object",
@@ -12898,6 +13986,18 @@
           "REQUEST_BODY_TOO_LARGE",
           "REQUEST_INVALID",
           "REQUEST_MEDIA_TYPE_UNSUPPORTED",
+          "ROOMS_NOT_OFFERED",
+          "ROOM_ENGINE",
+          "ROOM_IMAGE_MISSING",
+          "ROOM_IMAGE_NOT_ALLOWED",
+          "ROOM_KEY_MISMATCH",
+          "ROOM_MODEL_NOT_HELD",
+          "ROOM_NOT_RUNNING",
+          "ROOM_OF_ANOTHER",
+          "ROOM_PATH_REFUSED",
+          "ROOM_SESSION_INVALID",
+          "ROOM_UPGRADE_REQUIRED",
+          "ROOM_WALL_TOO_WEAK",
           "ROUTE_NOT_FOUND",
           "SAML_ASSERTION_REJECTED",
           "SAML_LOGIN_NOT_BOUND",
@@ -13049,6 +14149,18 @@
           "REQUEST_BODY_TOO_LARGE": "The request body is larger than the API accepts.",
           "REQUEST_INVALID": "A field in the request is missing or malformed, or the body could not be read at all; the message says which.",
           "REQUEST_MEDIA_TYPE_UNSUPPORTED": "The request body is a content type the route does not read.",
+          "ROOMS_NOT_OFFERED": "This platform offers no rooms: no administrator has said how strong their walls must be.",
+          "ROOM_ENGINE": "The platform could not make, reach or change the room.",
+          "ROOM_IMAGE_MISSING": "An image that the room is made of is not on the platform’s machine.",
+          "ROOM_IMAGE_NOT_ALLOWED": "No image of that name is allowed for rooms.",
+          "ROOM_KEY_MISMATCH": "The key is not the one of the agent session that was named.",
+          "ROOM_MODEL_NOT_HELD": "The agent session may not call the model that the agent is to use.",
+          "ROOM_NOT_RUNNING": "The room is stopped, so nothing can be run or written in it. Its files are kept.",
+          "ROOM_OF_ANOTHER": "A room of this id belongs to another project.",
+          "ROOM_PATH_REFUSED": "A file’s path leads out of the folder it was to be written in, or is not a plain path. Nothing was written.",
+          "ROOM_SESSION_INVALID": "There is no such agent session of yours at work on this project.",
+          "ROOM_UPGRADE_REQUIRED": "This is a WebSocket; a plain GET cannot read it.",
+          "ROOM_WALL_TOO_WEAK": "This platform asks for stronger walls around a room than its machine can give, so none opens.",
           "ROUTE_NOT_FOUND": "No route has this method and path. Resource routes are under /v1/.",
           "SAML_ASSERTION_REJECTED": "The assertion was refused; the operator log says why.",
           "SAML_LOGIN_NOT_BOUND": "The assertion answers a sign-in this browser did not start.",
@@ -19710,6 +20822,375 @@
               "actor"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "description": "An audit event.",
+                "type": "string",
+                "const": "event"
+              },
+              "id": {
+                "description": "The event’s id; a replay after a reconnect repeats it, so a client can drop what it has seen.",
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              "projectId": {
+                "description": "The project the event belongs to.",
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              "subject": {
+                "description": "What the event is about — `build:<id>`, `instance:<id>`. Opaque.",
+                "type": "string"
+              },
+              "type": {
+                "description": "What happened. Switch on it: each type has one `machineDetail` shape.",
+                "type": "string",
+                "const": "agent_room.opened"
+              },
+              "humanMessage": {
+                "description": "What happened, in words for a person. Never parse it.",
+                "type": "string"
+              },
+              "machineDetail": {
+                "description": "A room began to run: the closed place where an agent works on this project’s app, for one person and one piece of work.",
+                "type": "object",
+                "properties": {
+                  "roomId": {
+                    "description": "The room — `listAgentRooms` names it.",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                  },
+                  "state": {
+                    "description": "`new`: made, with nothing in it. `as-it-was`: woken with the files it had.",
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "as-it-was"
+                    ]
+                  },
+                  "image": {
+                    "description": "The name by which an administrator allowed the image it is made of.",
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "How the person acted: `session` in their own interactive session, `token` through a delegated token they minted.",
+                    "type": "string",
+                    "enum": [
+                      "session",
+                      "token"
+                    ]
+                  },
+                  "userId": {
+                    "description": "The person who acted — for a token, the person who minted it. `listMembers` names them.",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                  },
+                  "tokenId": {
+                    "description": "The delegated token that acted (`listTokens`); null when the person acted in their own session.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "roomId",
+                  "state",
+                  "image",
+                  "via",
+                  "userId",
+                  "tokenId"
+                ],
+                "additionalProperties": false
+              },
+              "createdAt": {
+                "description": "When it was recorded.",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              },
+              "actor": {
+                "description": "Who acted. Null when no person’s request caused the event — the platform finishing work at a restart, retiring the instances a deploy replaced, or a push to GitHub (even one that a request’s own sync found). An event that a request’s work publishes later, such as a build ending, names who started it.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EventActor"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "projectId",
+              "subject",
+              "type",
+              "humanMessage",
+              "machineDetail",
+              "createdAt",
+              "actor"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "description": "An audit event.",
+                "type": "string",
+                "const": "event"
+              },
+              "id": {
+                "description": "The event’s id; a replay after a reconnect repeats it, so a client can drop what it has seen.",
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              "projectId": {
+                "description": "The project the event belongs to.",
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              "subject": {
+                "description": "What the event is about — `build:<id>`, `instance:<id>`. Opaque.",
+                "type": "string"
+              },
+              "type": {
+                "description": "What happened. Switch on it: each type has one `machineDetail` shape.",
+                "type": "string",
+                "const": "agent_room.stopped"
+              },
+              "humanMessage": {
+                "description": "What happened, in words for a person. Never parse it.",
+                "type": "string"
+              },
+              "machineDetail": {
+                "description": "A room was stopped. What ran in it ended, and its files are kept: `openAgentRoom` wakes it.",
+                "type": "object",
+                "properties": {
+                  "roomId": {
+                    "description": "The room — `listAgentRooms` names it.",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                  },
+                  "reason": {
+                    "description": "Why: `asked` (`restAgentRoom`), nobody used it for 45 minutes, it held more than a room may, the platform’s disk was nearly full, the platform restarted, `by-itself` — it ran out of memory, or something outside the platform stopped it —, or `credential-gone` — its agent session ended or ran out.",
+                    "type": "string",
+                    "enum": [
+                      "asked",
+                      "idle",
+                      "too-large",
+                      "disk-full",
+                      "restart",
+                      "by-itself",
+                      "credential-gone"
+                    ]
+                  },
+                  "via": {
+                    "description": "How the person acted: `session` in their own interactive session, `token` through a delegated token they minted.",
+                    "type": "string",
+                    "enum": [
+                      "session",
+                      "token"
+                    ]
+                  },
+                  "userId": {
+                    "description": "The person who acted — for a token, the person who minted it. `listMembers` names them.",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                  },
+                  "tokenId": {
+                    "description": "The delegated token that acted (`listTokens`); null when the person acted in their own session.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "roomId",
+                  "reason",
+                  "via",
+                  "userId",
+                  "tokenId"
+                ],
+                "additionalProperties": false
+              },
+              "createdAt": {
+                "description": "When it was recorded.",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              },
+              "actor": {
+                "description": "Who acted. Null when no person’s request caused the event — the platform finishing work at a restart, retiring the instances a deploy replaced, or a push to GitHub (even one that a request’s own sync found). An event that a request’s work publishes later, such as a build ending, names who started it.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EventActor"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "projectId",
+              "subject",
+              "type",
+              "humanMessage",
+              "machineDetail",
+              "createdAt",
+              "actor"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "description": "An audit event.",
+                "type": "string",
+                "const": "event"
+              },
+              "id": {
+                "description": "The event’s id; a replay after a reconnect repeats it, so a client can drop what it has seen.",
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              "projectId": {
+                "description": "The project the event belongs to.",
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              "subject": {
+                "description": "What the event is about — `build:<id>`, `instance:<id>`. Opaque.",
+                "type": "string"
+              },
+              "type": {
+                "description": "What happened. Switch on it: each type has one `machineDetail` shape.",
+                "type": "string",
+                "const": "agent_room.removed"
+              },
+              "humanMessage": {
+                "description": "What happened, in words for a person. Never parse it.",
+                "type": "string"
+              },
+              "machineDetail": {
+                "description": "A room was removed, with every file in it. Not published for a deleted project, whose last event is `project.deleted`.",
+                "type": "object",
+                "properties": {
+                  "roomId": {
+                    "description": "The room — `listAgentRooms` names it.",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                  },
+                  "reason": {
+                    "description": "Why: `asked` (`removeAgentRoom`), nobody opened it for as long as one is kept, its project was switched off, or the person it worked for was taken off the project.",
+                    "type": "string",
+                    "enum": [
+                      "asked",
+                      "kept-long-enough",
+                      "project-ended",
+                      "member-removed"
+                    ]
+                  },
+                  "via": {
+                    "description": "How the person acted: `session` in their own interactive session, `token` through a delegated token they minted.",
+                    "type": "string",
+                    "enum": [
+                      "session",
+                      "token"
+                    ]
+                  },
+                  "userId": {
+                    "description": "The person who acted — for a token, the person who minted it. `listMembers` names them.",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                  },
+                  "tokenId": {
+                    "description": "The delegated token that acted (`listTokens`); null when the person acted in their own session.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "roomId",
+                  "reason",
+                  "via",
+                  "userId",
+                  "tokenId"
+                ],
+                "additionalProperties": false
+              },
+              "createdAt": {
+                "description": "When it was recorded.",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              },
+              "actor": {
+                "description": "Who acted. Null when no person’s request caused the event — the platform finishing work at a restart, retiring the instances a deploy replaced, or a push to GitHub (even one that a request’s own sync found). An event that a request’s work publishes later, such as a build ending, names who started it.",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EventActor"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "projectId",
+              "subject",
+              "type",
+              "humanMessage",
+              "machineDetail",
+              "createdAt",
+              "actor"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -22306,6 +23787,7 @@
                 "secret:write",
                 "output:read",
                 "agent:session",
+                "agent:room",
                 "members:manage",
                 "build:create",
                 "release:create",
@@ -22405,6 +23887,67 @@
           "namedBy",
           "value",
           "member"
+        ],
+        "additionalProperties": false
+      },
+      "OpenAgentRoomRequest": {
+        "description": "A piece of work, and what its room is opened with.",
+        "type": "object",
+        "properties": {
+          "work": {
+            "description": "Your own name for this piece of work. The same name, project and person are the same room.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "image": {
+            "description": "The name of an image that an administrator has allowed.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "sessionId": {
+            "description": "Your live agent session on this project (`startAgentSession`): it pays for every model asked from the room.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "key": {
+            "description": "That session’s key. It goes to the room’s door and is kept nowhere; nothing in the room can read it.",
+            "type": "string",
+            "pattern": "^[\\w.~+/=-]{8,4096}$"
+          },
+          "agentModel": {
+            "description": "The model the agent itself asks: one of the session’s `models`.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "level": {
+            "description": "The level of the app’s data, as its files in the room say now. The app being tried may ask the models allowed for the stricter of this and the project’s own level. Null while its files say none: then only the models allowed for the strictest level.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "very-high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "work",
+          "image",
+          "sessionId",
+          "key",
+          "agentModel",
+          "level"
         ],
         "additionalProperties": false
       },
@@ -23170,6 +24713,55 @@
         "items": {
           "$ref": "#/components/schemas/Project"
         }
+      },
+      "PutRoomFilesRequest": {
+        "description": "Files to write into a room.",
+        "type": "object",
+        "properties": {
+          "where": {
+            "description": "`workspace`: the app’s files, where programs start. `job`: what the agent may read and not change. `home`: the agent’s own folder, emptied whenever the room is woken.",
+            "type": "string",
+            "enum": [
+              "workspace",
+              "job",
+              "home"
+            ]
+          },
+          "files": {
+            "description": "Written over what is there. At most 16 MB for each request.",
+            "minItems": 1,
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "description": "Within that folder. One that leads out of it is refused.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "base64": {
+                  "description": "What is in it, as base64.",
+                  "type": "string",
+                  "format": "base64",
+                  "contentEncoding": "base64",
+                  "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                }
+              },
+              "required": [
+                "path",
+                "base64"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "where",
+          "files"
+        ],
+        "additionalProperties": false
       },
       "Queue": {
         "description": "Everything waiting on a platform administrator, oldest first: a release someone asked them to sign off, and the registrations and privacy assessments with UBC whose answers they record. Only switched-on projects: an archived project’s records cannot be acted on until it is restored, and come back with it.",
@@ -24483,6 +26075,172 @@
         },
         "additionalProperties": false
       },
+      "RoomDoorLine": {
+        "description": "One line of a room’s door.",
+        "type": "object",
+        "properties": {
+          "n": {
+            "description": "Counts on for the room’s life. Give the last you had as `after`.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "line": {
+            "description": "What the door says of one call: its model, tokens, times and status. Never a word of what was asked or answered.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "n",
+          "line"
+        ],
+        "additionalProperties": false
+      },
+      "RoomFilesPut": {
+        "description": "What was written into a room.",
+        "type": "object",
+        "properties": {
+          "written": {
+            "description": "How many files were written.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "written"
+        ],
+        "additionalProperties": false
+      },
+      "RoomTalkIn": {
+        "description": "A message to a program in a room. The first is its command.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "description": "The program and its arguments. No shell reads them.",
+                "minItems": 1,
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 131072
+                }
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "line": {
+                "description": "A line for its standard input, without its end.",
+                "type": "string",
+                "pattern": "^[^\\n]*$"
+              }
+            },
+            "required": [
+              "line"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "end": {
+                "description": "It gets no more input.",
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "end"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "RoomTalkOut": {
+        "description": "A message from a program in a room. `exit` or `failed` is the last, and the socket is closed after it.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "line": {
+                "description": "A line of its standard output, without its end. A stranger’s words.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "line"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "exit": {
+                "description": "How it ended; null when it was cut off, as when its room stops.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "aside": {
+                "description": "The end of what it said on its standard error, at most 64 KB.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "exit",
+              "aside"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "failed": {
+                "description": "The talk broke off, and the program was ended.",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "description": "One of the API’s codes.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "For a person.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "failed"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "ScanSummary": {
         "description": "The vulnerability scan of the image a build produced (`Build.scan`).",
         "type": "object",
@@ -24703,6 +26461,34 @@
           "sensitive",
           "fields"
         ],
+        "additionalProperties": false
+      },
+      "SetAgentRoomRequest": {
+        "description": "What has changed about a room. At least one of the two.",
+        "type": "object",
+        "properties": {
+          "level": {
+            "description": "The level of the app’s data, as its files in the room say now. The app being tried may ask the models allowed for the stricter of this and the project’s own level. Null while its files say none: then only the models allowed for the strictest level.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "very-high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inDoubt": {
+            "description": "Whether you cannot tell if its last save landed. The room may then hold the only copy, and is kept for up to 30 days and not 7.",
+            "type": "boolean"
+          }
+        },
         "additionalProperties": false
       },
       "SetAppSecretRequest": {
@@ -25796,6 +27582,66 @@
       "status": 415,
       "summary": "The request body is a content type the route does not read.",
       "remedy": "Send the body as JSON, with `Content-Type: application/json`."
+    },
+    "ROOMS_NOT_OFFERED": {
+      "status": 503,
+      "summary": "This platform offers no rooms: no administrator has said how strong their walls must be.",
+      "remedy": "Ask a platform administrator to choose one. No room opens without it."
+    },
+    "ROOM_ENGINE": {
+      "status": 503,
+      "summary": "The platform could not make, reach or change the room.",
+      "remedy": "Try again in a minute. What the room held is kept. If it recurs, tell a platform administrator, whose log says what happened."
+    },
+    "ROOM_IMAGE_MISSING": {
+      "status": 503,
+      "summary": "An image that the room is made of is not on the platform’s machine.",
+      "remedy": "Ask a platform administrator to put it there: nothing is fetched as a room opens."
+    },
+    "ROOM_IMAGE_NOT_ALLOWED": {
+      "status": 409,
+      "summary": "No image of that name is allowed for rooms.",
+      "remedy": "Name one that a platform administrator has allowed, or ask them to allow it."
+    },
+    "ROOM_KEY_MISMATCH": {
+      "status": 409,
+      "summary": "The key is not the one of the agent session that was named.",
+      "remedy": "Give the key that `startAgentSession` answered for that session. If it was lost, end that session and start another."
+    },
+    "ROOM_MODEL_NOT_HELD": {
+      "status": 409,
+      "summary": "The agent session may not call the model that the agent is to use.",
+      "remedy": "Name one of the session’s own `models` (`listAgentSessions`)."
+    },
+    "ROOM_NOT_RUNNING": {
+      "status": 409,
+      "summary": "The room is stopped, so nothing can be run or written in it. Its files are kept.",
+      "remedy": "Open it again (`openAgentRoom` with the same `work`). One is stopped after 45 minutes without use, when its agent session ends, and when the platform restarts."
+    },
+    "ROOM_OF_ANOTHER": {
+      "status": 409,
+      "summary": "A room of this id belongs to another project.",
+      "remedy": "Open a room for your own work (`openAgentRoom`)."
+    },
+    "ROOM_PATH_REFUSED": {
+      "status": 400,
+      "summary": "A file’s path leads out of the folder it was to be written in, or is not a plain path. Nothing was written.",
+      "remedy": "Give a path within that folder, with no `..` and no leading `/`."
+    },
+    "ROOM_SESSION_INVALID": {
+      "status": 409,
+      "summary": "There is no such agent session of yours at work on this project.",
+      "remedy": "Start one (`startAgentSession`), and give its id and its key."
+    },
+    "ROOM_UPGRADE_REQUIRED": {
+      "status": 426,
+      "summary": "This is a WebSocket; a plain GET cannot read it.",
+      "remedy": "Open the same URL as a WebSocket (`wss://`), with the same credential."
+    },
+    "ROOM_WALL_TOO_WEAK": {
+      "status": 503,
+      "summary": "This platform asks for stronger walls around a room than its machine can give, so none opens.",
+      "remedy": "Ask a platform administrator: the machine needs gVisor, or the platform a weaker setting where only test accounts work."
     },
     "ROUTE_NOT_FOUND": {
       "status": 404,

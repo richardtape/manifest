@@ -839,3 +839,46 @@ The project, which never launched, was deleted by its owner: switched off, then 
   "tokenId": null
 }
 ```
+
+## `agent_room.opened`
+
+A room began to run: the closed place where an agent works on this project’s app, for one person and one piece of work.
+
+```json
+{
+  "roomId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57",
+  "state": "new",
+  "image": "agent",
+  "via": "token",
+  "userId": "6f1c1d2e-8a4b-4c3d-9e2f-1a2b3c4d5e6f",
+  "tokenId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57"
+}
+```
+
+## `agent_room.stopped`
+
+A room was stopped. What ran in it ended, and its files are kept: `openAgentRoom` wakes it.
+
+```json
+{
+  "roomId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57",
+  "reason": "idle",
+  "via": "session",
+  "userId": "6f1c1d2e-8a4b-4c3d-9e2f-1a2b3c4d5e6f",
+  "tokenId": null
+}
+```
+
+## `agent_room.removed`
+
+A room was removed, with every file in it. Not published for a deleted project, whose last event is `project.deleted`.
+
+```json
+{
+  "roomId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57",
+  "reason": "asked",
+  "via": "token",
+  "userId": "6f1c1d2e-8a4b-4c3d-9e2f-1a2b3c4d5e6f",
+  "tokenId": "2b7e4f90-3c1d-4a6e-8f25-9d0c1b3a4e57"
+}
+```

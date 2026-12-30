@@ -59,19 +59,19 @@
 ### Task 4: The settings, and what ends a room
 
 - [x] The three settings, and the two caps' new defaults. **What ends a room is read, not told:** at each look the keeper asks the database for the rooms whose project, membership or session is no more (`ends.ts`), so an end that was cut short leaves none behind. **Commit** — `feat(rooms): settings, and every end of a room`
-- [ ] The keeper made at boot, with its look every 30 seconds and its tidying every hour; `make seed` builds the door; `doctor` says when no wall is chosen, or when the one asked for is not there. *Goes with Task 5, whose server needs it.*
+- [x] The keeper made at boot, with its look every 30 seconds and its tidying every hour (`src/rooms/service.ts`); `make seed` builds the door; `doctor` says when no wall is chosen, or when the one asked for is not there. **Commit** — `feat(rooms): rooms from boot, looked after and recorded`
 
 ### Task 5: The API
 
-- [ ] `agent:room`; `openAgentRoom`, `getAgentRoom`, `listAgentRooms`, `setAgentRoom`, `putRoomFiles`, `restAgentRoom`, `removeAgentRoom`, each in the authorization contract for all its actors. Contract 1.11.0. **Commit** — `feat(api): agent rooms`
+- [x] `agent:room`; `openAgentRoom`, `getAgentRoom`, `listAgentRooms`, `setAgentRoom`, `putRoomFiles`, `restAgentRoom`, `removeAgentRoom`, each in the authorization contract for all its actors. Contract 1.11.0. **Commit** — with Task 6, whose routes its server registers
 
 ### Task 6: The two streams
 
-- [ ] `runInRoom` and `watchRoomDoor`, authorized before they upgrade, as the event stream is; closed when their credential goes; a slow reader holds the program back. **Commit** — `feat(api): talk with a program in a room, and its door`
+- [x] `runInRoom` and `watchRoomDoor`, authorized before they upgrade, as the event stream is; closed when their credential goes; a slow reader holds the program back. **Commit** — `feat(api): agent rooms, and talk with a program in one`
 
 ### Task 7: The mock
 
-- [ ] Pretend rooms, and a pretend program that a script chooses, so that step 3 needs no Docker. **Commit** — `feat(mock): agent rooms`
+- [x] Pretend rooms, and a pretend program that a script chooses, so that step 3 needs no Docker. **Commit** — `feat(mock): agent rooms`
 
 ### Task 8: A review of the whole, as step 1's
 

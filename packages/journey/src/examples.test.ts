@@ -387,7 +387,7 @@ describe('the guides’ examples, run against manifest-mock (Decision 16)', () =
     })
     expect(
       await whatItHasSpent(origin, TOKEN, PROJECT_ID, fixtures.AGENT_SESSION_ID),
-    ).toBe('$0.40 so far · $9.35 left this month')
+    ).toBe('$0.40 so far · $49.35 left this month')
     expect(await endTheSession(origin, TOKEN, started.sessionId)).toBe('ended')
   })
 
@@ -414,7 +414,7 @@ describe('the guides’ examples, run against manifest-mock (Decision 16)', () =
       ).toEqual({
         started: false,
         why: expect.stringMatching(
-          /^This month’s \$10\.00 of agent budget is spent; it resets /,
+          /^This month’s \$50\.00 of agent budget is spent; it resets /,
         ),
         until: fixtures.agentBudget(Date.now(), 'exhausted').resetsAt,
       })
@@ -515,7 +515,7 @@ describe('the guides’ examples, run against manifest-mock (Decision 16)', () =
           status: 409,
           body: refusal(
             'AGENT_BUDGET_EXHAUSTED',
-            "this month's agent budget of $10 is spent",
+            "this month's agent budget of $50 is spent",
           ),
         },
       ],
@@ -524,7 +524,7 @@ describe('the guides’ examples, run against manifest-mock (Decision 16)', () =
           await startAModelSession(platform, TOKEN, PROJECT_ID, 'Fix the form'),
         ).toEqual({
           started: false,
-          why: "this month's agent budget of $10 is spent",
+          why: "this month's agent budget of $50 is spent",
           // FE-29: when it lifts, from the refusal's own `limit` — `null` where it carries none.
           until: null,
         })

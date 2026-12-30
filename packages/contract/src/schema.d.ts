@@ -24,6 +24,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent-rooms/{roomId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One room
+         * @description Whether it runs, when it was last used, and until when it is kept.
+         */
+        get: operations["getAgentRoom"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a room, with every file in it
+         * @description For work that is done or set aside. Nothing of the room is kept, saved or not. A person may remove any room of their project; a delegated token only those of the person it acts for.
+         */
+        delete: operations["removeAgentRoom"];
+        options?: never;
+        head?: never;
+        /**
+         * Say what has changed about a room
+         * @description `level`: the app’s files now say this data level. The models that the app being tried may ask are worked out again, and the room must be running. `inDoubt`: you cannot tell whether its last save landed, or now you can.
+         */
+        patch: operations["setAgentRoom"];
+        trace?: never;
+    };
+    "/v1/agent-rooms/{roomId}/door": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hear what is asked at a room’s door (WebSocket)
+         * @description Upgrades to a WebSocket that carries a line for each call at the door of a room of yours that runs: which model, how many tokens, how long, and how it went. Give the number of the last line you had as `after`, and you are first sent those you missed, the newest 5,000 at most.
+         */
+        get: operations["watchRoomDoor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-rooms/{roomId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Write files into a room
+         * @description Writes files over what is there, in a room that runs. To read files out, run a program that prints them (`runInRoom`): what it prints is a stranger’s, so check it as you would an upload.
+         */
+        put: operations["putRoomFiles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-rooms/{roomId}/rest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a room, and keep it
+         * @description Ends what runs there, takes the key from its door, and gives its place to the next in the line. Its files, conversations and database are kept. Well for one that is stopped. A person may stop any room of their project; a delegated token only those of the person it acts for.
+         */
+        post: operations["restAgentRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-rooms/{roomId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run a program in a room, and talk with it (WebSocket)
+         * @description Upgrades to a WebSocket for ONE program, in a room of yours that runs. Your first message is its command; each message after is a line for its standard input, or its end. You are sent each line it prints, and then how it ended. Closing the socket ends the program. Read what you are sent: while you do not, the program is made to wait. A line of more than 16 MB breaks the talk off.
+         */
+        get: operations["runInRoom"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agent-sessions/{sessionId}": {
         parameters: {
             query?: never;
@@ -538,6 +646,30 @@ export interface paths {
          * @description Renames the project: `name` is any text of 1 to 80 characters on one line. The slug, and so every hostname and the repository, never changes. Publishes `project.renamed`; renaming to the current `name` answers the project and publishes nothing.
          */
         patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/v1/projects/{projectId}/agent-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A project’s rooms
+         * @description Every room of this project that is kept, whosever it is, the newest first: which run, and until when each of the others is kept.
+         */
+        get: operations["listAgentRooms"];
+        put?: never;
+        /**
+         * Open a room for an agent, or wake it
+         * @description A closed place for one piece of your work on this project: a shell, your files, a database, and one way out — its door, which alone holds the model key. Asked again with the same `work`, it is the same room, with these orders. When as many run as the platform has room for, or you have another open, the answer is `waiting` with your place in the line: ask again every few seconds, each time with a NEW Idempotency-Key. A room is stopped after 45 minutes without use, and removed with its files 7 days after its last.
+         */
+        post: operations["openAgentRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/projects/{projectId}/agent-sessions": {
@@ -1442,6 +1574,79 @@ export interface components {
             /** @description Why `spentUsd` is null, when it is. */
             unavailable: string | null;
         };
+        /** @description One agent’s room: a closed place for one person’s piece of work. */
+        AgentRoom: {
+            /**
+             * Format: uuid
+             * @description The room.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The project whose app is worked on in it.
+             */
+            projectId: string;
+            /** @description Whom its agent works for. Nobody else may work in it. */
+            person: {
+                /**
+                 * Format: uuid
+                 * @description Their user id.
+                 */
+                id: string;
+                /** @description Their display name. */
+                name: string;
+            };
+            /** @description The caller’s own name for the piece of work. */
+            work: string;
+            /** @description The name of the image it was made of last. */
+            image: string;
+            /**
+             * @description A stopped room keeps its files: `openAgentRoom` wakes it.
+             * @enum {string}
+             */
+            state: "running" | "stopped";
+            /** @description The agent session whose key its door has, or had last. */
+            sessionId: string | null;
+            /** @description Whether its last save may not have landed, so that it is kept longer. */
+            inDoubt: boolean;
+            /**
+             * Format: date-time
+             * @description The last line in or out of a program, or call at its door. Up to 30 seconds behind while it runs.
+             */
+            lastUsedAt: string;
+            /** @description When it is removed with its files, unless it is opened before; null while it runs. */
+            keptUntil: string | null;
+            /**
+             * Format: date-time
+             * @description When it was first opened.
+             */
+            createdAt: string;
+        };
+        /** @description A project’s rooms. */
+        AgentRoomList: {
+            /** @description Every room of the project that is kept, the newest first. */
+            rooms: components["schemas"]["AgentRoom"][];
+        };
+        /** @description A room that is open, or a place in the line for one. */
+        AgentRoomOpened: {
+            /**
+             * @description `new`: made, with nothing in it. `as-it-was`: open, with its files, conversations and database as they were left. `waiting`: not open yet.
+             * @enum {string}
+             */
+            state: "new" | "as-it-was" | "waiting";
+            /** @description On `waiting`: your place in the line, from 1. Ask again every few seconds with a NEW Idempotency-Key: a place is lost after 30 seconds without asking. */
+            place: number | null;
+            /** @description The room; null for work that waits and has never had one. */
+            room: components["schemas"]["AgentRoom"] | null;
+        };
+        /** @description A room that is no more, with every file it held. */
+        AgentRoomRemoved: {
+            /**
+             * Format: uuid
+             * @description The room that was removed.
+             */
+            id: string;
+        };
         /** @description One agent’s model session: its key’s bounds, and what it has spent. */
         AgentSession: {
             /**
@@ -2218,7 +2423,7 @@ export interface components {
          * @description Every code the API answers with, in `error.code`. Stable: a client switches on it. `x-enumDescriptions` gives each code’s meaning, and the top-level `x-manifest-errors` its status and remedy.
          * @enum {string}
          */
-        ErrorCode: "ADMIN_REASON_REQUIRED" | "AGENT_BUDGET_EXHAUSTED" | "AGENT_NO_MODEL_FOR_CLASSIFICATION" | "AGENT_SESSION_ALREADY_STARTED" | "AI_BACKEND_UNAVAILABLE" | "AI_CATALOGUE_DISABLED" | "AI_CATALOGUE_EMPTY" | "AI_KEY_EXPIRED" | "AI_KEY_REVOKED" | "AI_MODEL_NOT_PERMITTED" | "AI_MODEL_UNKNOWN" | "AI_PROJECT_BUDGET_EXCEEDED" | "AI_ROUTE_NOT_PERMITTED" | "AI_UNMAPPED" | "AI_USER_BUDGET_EXCEEDED" | "APPROVAL_NOT_NEEDED" | "APPROVAL_PREVIEW_EXPIRED" | "APPROVAL_PREVIEW_REQUIRED" | "APPROVAL_PREVIEW_STALE" | "BLUEPRINT_NOT_FOUND" | "BUILDING_NOT_OPEN" | "CONFIG_BUILD_CREDENTIAL_SECRET_REQUIRED" | "CONFIG_CONTROL_PLANE_ORIGIN_PORT_MISMATCH" | "CONFIG_FRONTEND_ORIGIN_PORT_MISMATCH" | "CONFIG_GITHUB_FAKE_OUTSIDE_DEVELOPMENT" | "CONFIG_GITHUB_INSECURE_URL" | "CONFIG_INVALID" | "CONFIG_LITELLM_MASTER_KEY_REQUIRED" | "CONFIG_MASTER_SECRET_REQUIRED" | "CONFIG_ORIGINS_SHARE_A_HOST" | "CREDENTIAL_AMBIGUOUS" | "CSRF_ORIGIN_REFUSED" | "DOC_NOT_FOUND" | "EVENTS_UPGRADE_REQUIRED" | "FORBIDDEN" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "INCIDENT_LOG_CONFIDENTIAL" | "INSTANCE_OUTPUT_PRODUCTION" | "INSTANCE_OUTPUT_STAGING" | "INSTANCE_OUTPUT_UNAVAILABLE" | "INTAKE_BUDGET_EXHAUSTED" | "INTAKE_DAILY_LIMIT_REACHED" | "INTAKE_MODEL_UNAVAILABLE" | "INTAKE_SESSION_ALREADY_STARTED" | "INTERNAL" | "LAUNCH_CHANGE_EMPTY" | "LAUNCH_DRAFT_CHANGED" | "LAUNCH_DRAFT_REQUIRED" | "LAUNCH_DRAFT_STALE" | "LAUNCH_GAP_ANSWERS_INVALID" | "LAUNCH_NOT_CWL" | "LAUNCH_PIA_NOT_APPROVED" | "LAUNCH_RECORD_INVALID" | "LAUNCH_RECORD_SUBMITTED" | "LAUNCH_SENT_AT_INVALID" | "LAUNCH_STAGING_NOT_REGISTERED" | "LAUNCH_TRANSITION_INVALID" | "LOAD_REHEARSAL_BUSY" | "LOAD_REHEARSAL_NOT_NEEDED" | "LOAD_REHEARSAL_RUNNING" | "MEMBER_MAY_NOT_BUILD" | "MEMBER_USER_AMBIGUOUS" | "MEMBER_USER_NOT_FOUND" | "NOT_FOUND" | "PENDING_ACTION_RESOLVED" | "PROJECT_ARCHIVED" | "PROJECT_LAST_OWNER" | "PROJECT_LAUNCHED_NOT_DELETABLE" | "PROJECT_TEARDOWN_INCOMPLETE" | "RATE_LIMITED" | "REHEARSAL_DEPLOY_FAILED" | "REHEARSAL_LAUNCHED" | "REHEARSAL_NOT_CWL" | "REHEARSAL_NO_CANDIDATE" | "REHEARSAL_RUNNING" | "REHEARSAL_TEARDOWN_FAILED" | "RELEASE_AI_BUDGET_MISSING" | "RELEASE_AI_DISABLED" | "RELEASE_BLUEPRINT_NOT_FOUND" | "RELEASE_BUILD_NOT_DEPLOYABLE" | "RELEASE_BUILD_NOT_FOUND" | "RELEASE_CWL_NO_ATTRIBUTES" | "RELEASE_DIGEST_MISSING" | "RELEASE_DIGEST_NOT_APPROVED" | "RELEASE_ENVIRONMENT_NOT_FOUND" | "RELEASE_IMAGE_REPOSITORY_MISSING" | "RELEASE_LOCAL_IMAGE_ON_REMOTE_DRIVER" | "RELEASE_MODEL_CLASSIFICATION_TOO_LOW" | "RELEASE_MODEL_NOT_IN_CATALOGUE" | "RELEASE_MODEL_UNCLASSIFIED" | "RELEASE_NOT_FOUND" | "RELEASE_NOT_STAGED" | "RELEASE_PRODUCTION_GATE_UNAVAILABLE" | "RELEASE_PROJECT_NOT_FOUND" | "RELEASE_REESCALATED" | "RELEASE_REJECTED" | "RELEASE_SECRET_NOT_SET" | "REQUEST_BODY_TOO_LARGE" | "REQUEST_INVALID" | "REQUEST_MEDIA_TYPE_UNSUPPORTED" | "ROUTE_NOT_FOUND" | "SAML_ASSERTION_REJECTED" | "SAML_LOGIN_NOT_BOUND" | "SAML_LOGOUT_REJECTED" | "SAML_NO_PUID" | "SAML_STEP_UP_NO_SESSION" | "SAML_STEP_UP_WRONG_USER" | "SAML_USER_UPSERT_FAILED" | "SECRET_NAME_RESERVED" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_TAKEN" | "SOURCE_COMMIT_NOT_FOUND" | "SOURCE_CONFLICT" | "SOURCE_FILE_NOT_TEXT" | "SOURCE_FILE_TOO_LARGE" | "SOURCE_GITHUB_KEY_UNREADABLE" | "SOURCE_GITHUB_REFUSED" | "SOURCE_GIT_FAILED" | "SOURCE_INVALID_SLUG" | "SOURCE_NOTHING_TO_COMMIT" | "SOURCE_PATH_CONFLICT" | "SOURCE_PATH_ESCAPE" | "SOURCE_PATH_NOT_A_FILE" | "SOURCE_PATH_NOT_FOUND" | "SOURCE_PROVIDER_MISMATCH" | "SOURCE_REF_NOT_FOUND" | "SOURCE_REPOSITORY_EXISTS" | "SOURCE_REPOSITORY_NOT_PRIVATE" | "SOURCE_REPOSITORY_PUBLIC" | "SOURCE_SECRET_DETECTED" | "SOURCE_UNREACHABLE" | "SPEC_INVALID" | "SPEC_NOT_FOUND" | "STARTER_NOT_FOUND" | "STEP_UP_REQUIRED" | "TOKEN_ACTION_PENDING" | "TOKEN_ACTION_REJECTED" | "TOKEN_ALREADY_MINTED" | "TOKEN_CAPABILITY_FORBIDDEN" | "TOKEN_CREDENTIAL_REFUSED" | "TOKEN_PERSON_ONLY" | "UNAUTHENTICATED" | "WEBHOOKS_NOT_CONFIGURED" | "WEBHOOK_PAYLOAD_INVALID" | "WEBHOOK_SIGNATURE_INVALID" | "WEBHOOK_SIGNATURE_MALFORMED" | "WEBHOOK_SIGNATURE_MISSING";
+        ErrorCode: "ADMIN_REASON_REQUIRED" | "AGENT_BUDGET_EXHAUSTED" | "AGENT_NO_MODEL_FOR_CLASSIFICATION" | "AGENT_SESSION_ALREADY_STARTED" | "AI_BACKEND_UNAVAILABLE" | "AI_CATALOGUE_DISABLED" | "AI_CATALOGUE_EMPTY" | "AI_KEY_EXPIRED" | "AI_KEY_REVOKED" | "AI_MODEL_NOT_PERMITTED" | "AI_MODEL_UNKNOWN" | "AI_PROJECT_BUDGET_EXCEEDED" | "AI_ROUTE_NOT_PERMITTED" | "AI_UNMAPPED" | "AI_USER_BUDGET_EXCEEDED" | "APPROVAL_NOT_NEEDED" | "APPROVAL_PREVIEW_EXPIRED" | "APPROVAL_PREVIEW_REQUIRED" | "APPROVAL_PREVIEW_STALE" | "BLUEPRINT_NOT_FOUND" | "BUILDING_NOT_OPEN" | "CONFIG_BUILD_CREDENTIAL_SECRET_REQUIRED" | "CONFIG_CONTROL_PLANE_ORIGIN_PORT_MISMATCH" | "CONFIG_FRONTEND_ORIGIN_PORT_MISMATCH" | "CONFIG_GITHUB_FAKE_OUTSIDE_DEVELOPMENT" | "CONFIG_GITHUB_INSECURE_URL" | "CONFIG_INVALID" | "CONFIG_LITELLM_MASTER_KEY_REQUIRED" | "CONFIG_MASTER_SECRET_REQUIRED" | "CONFIG_ORIGINS_SHARE_A_HOST" | "CREDENTIAL_AMBIGUOUS" | "CSRF_ORIGIN_REFUSED" | "DOC_NOT_FOUND" | "EVENTS_UPGRADE_REQUIRED" | "FORBIDDEN" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "INCIDENT_LOG_CONFIDENTIAL" | "INSTANCE_OUTPUT_PRODUCTION" | "INSTANCE_OUTPUT_STAGING" | "INSTANCE_OUTPUT_UNAVAILABLE" | "INTAKE_BUDGET_EXHAUSTED" | "INTAKE_DAILY_LIMIT_REACHED" | "INTAKE_MODEL_UNAVAILABLE" | "INTAKE_SESSION_ALREADY_STARTED" | "INTERNAL" | "LAUNCH_CHANGE_EMPTY" | "LAUNCH_DRAFT_CHANGED" | "LAUNCH_DRAFT_REQUIRED" | "LAUNCH_DRAFT_STALE" | "LAUNCH_GAP_ANSWERS_INVALID" | "LAUNCH_NOT_CWL" | "LAUNCH_PIA_NOT_APPROVED" | "LAUNCH_RECORD_INVALID" | "LAUNCH_RECORD_SUBMITTED" | "LAUNCH_SENT_AT_INVALID" | "LAUNCH_STAGING_NOT_REGISTERED" | "LAUNCH_TRANSITION_INVALID" | "LOAD_REHEARSAL_BUSY" | "LOAD_REHEARSAL_NOT_NEEDED" | "LOAD_REHEARSAL_RUNNING" | "MEMBER_MAY_NOT_BUILD" | "MEMBER_USER_AMBIGUOUS" | "MEMBER_USER_NOT_FOUND" | "NOT_FOUND" | "PENDING_ACTION_RESOLVED" | "PROJECT_ARCHIVED" | "PROJECT_LAST_OWNER" | "PROJECT_LAUNCHED_NOT_DELETABLE" | "PROJECT_TEARDOWN_INCOMPLETE" | "RATE_LIMITED" | "REHEARSAL_DEPLOY_FAILED" | "REHEARSAL_LAUNCHED" | "REHEARSAL_NOT_CWL" | "REHEARSAL_NO_CANDIDATE" | "REHEARSAL_RUNNING" | "REHEARSAL_TEARDOWN_FAILED" | "RELEASE_AI_BUDGET_MISSING" | "RELEASE_AI_DISABLED" | "RELEASE_BLUEPRINT_NOT_FOUND" | "RELEASE_BUILD_NOT_DEPLOYABLE" | "RELEASE_BUILD_NOT_FOUND" | "RELEASE_CWL_NO_ATTRIBUTES" | "RELEASE_DIGEST_MISSING" | "RELEASE_DIGEST_NOT_APPROVED" | "RELEASE_ENVIRONMENT_NOT_FOUND" | "RELEASE_IMAGE_REPOSITORY_MISSING" | "RELEASE_LOCAL_IMAGE_ON_REMOTE_DRIVER" | "RELEASE_MODEL_CLASSIFICATION_TOO_LOW" | "RELEASE_MODEL_NOT_IN_CATALOGUE" | "RELEASE_MODEL_UNCLASSIFIED" | "RELEASE_NOT_FOUND" | "RELEASE_NOT_STAGED" | "RELEASE_PRODUCTION_GATE_UNAVAILABLE" | "RELEASE_PROJECT_NOT_FOUND" | "RELEASE_REESCALATED" | "RELEASE_REJECTED" | "RELEASE_SECRET_NOT_SET" | "REQUEST_BODY_TOO_LARGE" | "REQUEST_INVALID" | "REQUEST_MEDIA_TYPE_UNSUPPORTED" | "ROOMS_NOT_OFFERED" | "ROOM_ENGINE" | "ROOM_IMAGE_MISSING" | "ROOM_IMAGE_NOT_ALLOWED" | "ROOM_KEY_MISMATCH" | "ROOM_MODEL_NOT_HELD" | "ROOM_NOT_RUNNING" | "ROOM_OF_ANOTHER" | "ROOM_PATH_REFUSED" | "ROOM_SESSION_INVALID" | "ROOM_UPGRADE_REQUIRED" | "ROOM_WALL_TOO_WEAK" | "ROUTE_NOT_FOUND" | "SAML_ASSERTION_REJECTED" | "SAML_LOGIN_NOT_BOUND" | "SAML_LOGOUT_REJECTED" | "SAML_NO_PUID" | "SAML_STEP_UP_NO_SESSION" | "SAML_STEP_UP_WRONG_USER" | "SAML_USER_UPSERT_FAILED" | "SECRET_NAME_RESERVED" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_TAKEN" | "SOURCE_COMMIT_NOT_FOUND" | "SOURCE_CONFLICT" | "SOURCE_FILE_NOT_TEXT" | "SOURCE_FILE_TOO_LARGE" | "SOURCE_GITHUB_KEY_UNREADABLE" | "SOURCE_GITHUB_REFUSED" | "SOURCE_GIT_FAILED" | "SOURCE_INVALID_SLUG" | "SOURCE_NOTHING_TO_COMMIT" | "SOURCE_PATH_CONFLICT" | "SOURCE_PATH_ESCAPE" | "SOURCE_PATH_NOT_A_FILE" | "SOURCE_PATH_NOT_FOUND" | "SOURCE_PROVIDER_MISMATCH" | "SOURCE_REF_NOT_FOUND" | "SOURCE_REPOSITORY_EXISTS" | "SOURCE_REPOSITORY_NOT_PRIVATE" | "SOURCE_REPOSITORY_PUBLIC" | "SOURCE_SECRET_DETECTED" | "SOURCE_UNREACHABLE" | "SPEC_INVALID" | "SPEC_NOT_FOUND" | "STARTER_NOT_FOUND" | "STEP_UP_REQUIRED" | "TOKEN_ACTION_PENDING" | "TOKEN_ACTION_REJECTED" | "TOKEN_ALREADY_MINTED" | "TOKEN_CAPABILITY_FORBIDDEN" | "TOKEN_CREDENTIAL_REFUSED" | "TOKEN_PERSON_ONLY" | "UNAUTHENTICATED" | "WEBHOOKS_NOT_CONFIGURED" | "WEBHOOK_PAYLOAD_INVALID" | "WEBHOOK_SIGNATURE_INVALID" | "WEBHOOK_SIGNATURE_MALFORMED" | "WEBHOOK_SIGNATURE_MISSING";
         /** @description Every error the API answers, in one shape: a stable code to switch on, a message for a person, and — where there is one — a hint and the details to act on. */
         ErrorEnvelope: {
             /** @description What went wrong: switch on `code`; `x-manifest-errors` gives its remedy. */
@@ -5228,6 +5433,179 @@ export interface components {
             createdAt: string;
             /** @description Who acted. Null when no person’s request caused the event — the platform finishing work at a restart, retiring the instances a deploy replaced, or a push to GitHub (even one that a request’s own sync found). An event that a request’s work publishes later, such as a build ending, names who started it. */
             actor: components["schemas"]["EventActor"] | null;
+        } | {
+            /**
+             * @description An audit event.
+             * @constant
+             */
+            kind: "event";
+            /**
+             * Format: uuid
+             * @description The event’s id; a replay after a reconnect repeats it, so a client can drop what it has seen.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The project the event belongs to.
+             */
+            projectId: string;
+            /** @description What the event is about — `build:<id>`, `instance:<id>`. Opaque. */
+            subject: string;
+            /**
+             * @description What happened. Switch on it: each type has one `machineDetail` shape.
+             * @constant
+             */
+            type: "agent_room.opened";
+            /** @description What happened, in words for a person. Never parse it. */
+            humanMessage: string;
+            /** @description A room began to run: the closed place where an agent works on this project’s app, for one person and one piece of work. */
+            machineDetail: {
+                /**
+                 * Format: uuid
+                 * @description The room — `listAgentRooms` names it.
+                 */
+                roomId: string;
+                /**
+                 * @description `new`: made, with nothing in it. `as-it-was`: woken with the files it had.
+                 * @enum {string}
+                 */
+                state: "new" | "as-it-was";
+                /** @description The name by which an administrator allowed the image it is made of. */
+                image: string;
+                /**
+                 * @description How the person acted: `session` in their own interactive session, `token` through a delegated token they minted.
+                 * @enum {string}
+                 */
+                via: "session" | "token";
+                /**
+                 * Format: uuid
+                 * @description The person who acted — for a token, the person who minted it. `listMembers` names them.
+                 */
+                userId: string;
+                /** @description The delegated token that acted (`listTokens`); null when the person acted in their own session. */
+                tokenId: string | null;
+            };
+            /**
+             * Format: date-time
+             * @description When it was recorded.
+             */
+            createdAt: string;
+            /** @description Who acted. Null when no person’s request caused the event — the platform finishing work at a restart, retiring the instances a deploy replaced, or a push to GitHub (even one that a request’s own sync found). An event that a request’s work publishes later, such as a build ending, names who started it. */
+            actor: components["schemas"]["EventActor"] | null;
+        } | {
+            /**
+             * @description An audit event.
+             * @constant
+             */
+            kind: "event";
+            /**
+             * Format: uuid
+             * @description The event’s id; a replay after a reconnect repeats it, so a client can drop what it has seen.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The project the event belongs to.
+             */
+            projectId: string;
+            /** @description What the event is about — `build:<id>`, `instance:<id>`. Opaque. */
+            subject: string;
+            /**
+             * @description What happened. Switch on it: each type has one `machineDetail` shape.
+             * @constant
+             */
+            type: "agent_room.stopped";
+            /** @description What happened, in words for a person. Never parse it. */
+            humanMessage: string;
+            /** @description A room was stopped. What ran in it ended, and its files are kept: `openAgentRoom` wakes it. */
+            machineDetail: {
+                /**
+                 * Format: uuid
+                 * @description The room — `listAgentRooms` names it.
+                 */
+                roomId: string;
+                /**
+                 * @description Why: `asked` (`restAgentRoom`), nobody used it for 45 minutes, it held more than a room may, the platform’s disk was nearly full, the platform restarted, `by-itself` — it ran out of memory, or something outside the platform stopped it —, or `credential-gone` — its agent session ended or ran out.
+                 * @enum {string}
+                 */
+                reason: "asked" | "idle" | "too-large" | "disk-full" | "restart" | "by-itself" | "credential-gone";
+                /**
+                 * @description How the person acted: `session` in their own interactive session, `token` through a delegated token they minted.
+                 * @enum {string}
+                 */
+                via: "session" | "token";
+                /**
+                 * Format: uuid
+                 * @description The person who acted — for a token, the person who minted it. `listMembers` names them.
+                 */
+                userId: string;
+                /** @description The delegated token that acted (`listTokens`); null when the person acted in their own session. */
+                tokenId: string | null;
+            };
+            /**
+             * Format: date-time
+             * @description When it was recorded.
+             */
+            createdAt: string;
+            /** @description Who acted. Null when no person’s request caused the event — the platform finishing work at a restart, retiring the instances a deploy replaced, or a push to GitHub (even one that a request’s own sync found). An event that a request’s work publishes later, such as a build ending, names who started it. */
+            actor: components["schemas"]["EventActor"] | null;
+        } | {
+            /**
+             * @description An audit event.
+             * @constant
+             */
+            kind: "event";
+            /**
+             * Format: uuid
+             * @description The event’s id; a replay after a reconnect repeats it, so a client can drop what it has seen.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The project the event belongs to.
+             */
+            projectId: string;
+            /** @description What the event is about — `build:<id>`, `instance:<id>`. Opaque. */
+            subject: string;
+            /**
+             * @description What happened. Switch on it: each type has one `machineDetail` shape.
+             * @constant
+             */
+            type: "agent_room.removed";
+            /** @description What happened, in words for a person. Never parse it. */
+            humanMessage: string;
+            /** @description A room was removed, with every file in it. Not published for a deleted project, whose last event is `project.deleted`. */
+            machineDetail: {
+                /**
+                 * Format: uuid
+                 * @description The room — `listAgentRooms` names it.
+                 */
+                roomId: string;
+                /**
+                 * @description Why: `asked` (`removeAgentRoom`), nobody opened it for as long as one is kept, its project was switched off, or the person it worked for was taken off the project.
+                 * @enum {string}
+                 */
+                reason: "asked" | "kept-long-enough" | "project-ended" | "member-removed";
+                /**
+                 * @description How the person acted: `session` in their own interactive session, `token` through a delegated token they minted.
+                 * @enum {string}
+                 */
+                via: "session" | "token";
+                /**
+                 * Format: uuid
+                 * @description The person who acted — for a token, the person who minted it. `listMembers` names them.
+                 */
+                userId: string;
+                /** @description The delegated token that acted (`listTokens`); null when the person acted in their own session. */
+                tokenId: string | null;
+            };
+            /**
+             * Format: date-time
+             * @description When it was recorded.
+             */
+            createdAt: string;
+            /** @description Who acted. Null when no person’s request caused the event — the platform finishing work at a restart, retiring the instances a deploy replaced, or a push to GitHub (even one that a request’s own sync found). An event that a request’s work publishes later, such as a build ending, names who started it. */
+            actor: components["schemas"]["EventActor"] | null;
         };
         /** @description The fleet — every project, active or archived, but none deleted — for administrators only. It does not carry a project’s department, custom domains or AI spend this month. */
         Fleet: {
@@ -6202,7 +6580,7 @@ export interface components {
             /** @description A person’s label for it, so a list of tokens is reviewable. */
             name: string;
             /** @description The explicit set this token may use. None of members:manage, release:promote, quota:set or secret:read: those are refused to a delegated token however it was minted. Nor release:approve, launch:record, launch:submit, launch:rehearse or project:delete, which are person-only and refused outright. */
-            capabilities: ("project:read" | "project:write" | "project:delete" | "source:write" | "secret:write" | "output:read" | "agent:session" | "members:manage" | "build:create" | "release:create" | "release:deploy" | "release:promote" | "release:approve" | "launch:record" | "launch:rehearse" | "launch:submit" | "launch:draft" | "approval:request" | "quota:set" | "secret:read")[];
+            capabilities: ("project:read" | "project:write" | "project:delete" | "source:write" | "secret:write" | "output:read" | "agent:session" | "agent:room" | "members:manage" | "build:create" | "release:create" | "release:deploy" | "release:promote" | "release:approve" | "launch:record" | "launch:rehearse" | "launch:submit" | "launch:draft" | "approval:request" | "quota:set" | "secret:read")[];
             /** @description How long the token lives, in days. Every token expires, at most 365 days after it is minted. */
             expiresInDays: number;
         };
@@ -6231,6 +6609,24 @@ export interface components {
                 /** @description Their name, as `listMembers` shows it. */
                 displayName: string;
             } | null;
+        };
+        /** @description A piece of work, and what its room is opened with. */
+        OpenAgentRoomRequest: {
+            /** @description Your own name for this piece of work. The same name, project and person are the same room. */
+            work: string;
+            /** @description The name of an image that an administrator has allowed. */
+            image: string;
+            /**
+             * Format: uuid
+             * @description Your live agent session on this project (`startAgentSession`): it pays for every model asked from the room.
+             */
+            sessionId: string;
+            /** @description That session’s key. It goes to the room’s door and is kept nowhere; nothing in the room can read it. */
+            key: string;
+            /** @description The model the agent itself asks: one of the session’s `models`. */
+            agentModel: string;
+            /** @description The level of the app’s data, as its files in the room say now. The app being tried may ask the models allowed for the stricter of this and the project’s own level. Null while its files say none: then only the models allowed for the strictest level. */
+            level: ("low" | "medium" | "high" | "very-high") | null;
         };
         /** @description This API’s OpenAPI 3.1 document — the one the platform publishes, generated from its own route definitions when it starts, so what is served is what is published. */
         OpenApiDocument: {
@@ -6493,6 +6889,24 @@ export interface components {
         };
         /** @description Every project the caller is a member of — every project, for an administrator. */
         ProjectList: components["schemas"]["Project"][];
+        /** @description Files to write into a room. */
+        PutRoomFilesRequest: {
+            /**
+             * @description `workspace`: the app’s files, where programs start. `job`: what the agent may read and not change. `home`: the agent’s own folder, emptied whenever the room is woken.
+             * @enum {string}
+             */
+            where: "workspace" | "job" | "home";
+            /** @description Written over what is there. At most 16 MB for each request. */
+            files: {
+                /** @description Within that folder. One that leads out of it is refused. */
+                path: string;
+                /**
+                 * Format: base64
+                 * @description What is in it, as base64.
+                 */
+                base64: string;
+            }[];
+        };
         /** @description Everything waiting on a platform administrator, oldest first: a release someone asked them to sign off, and the registrations and privacy assessments with UBC whose answers they record. Only switched-on projects: an archived project’s records cannot be acted on until it is restored, and come back with it. */
         Queue: {
             /** @description Everything waiting, oldest first — at most 200. */
@@ -6952,6 +7366,52 @@ export interface components {
             /** @description Anything the administrators should know — a date the app is needed by, say. Shown to administrators in their queue, and to nobody else; never in an event. */
             note?: string;
         };
+        /** @description One line of a room’s door. */
+        RoomDoorLine: {
+            /** @description Counts on for the room’s life. Give the last you had as `after`. */
+            n: number;
+            /** @description What the door says of one call: its model, tokens, times and status. Never a word of what was asked or answered. */
+            line: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description What was written into a room. */
+        RoomFilesPut: {
+            /** @description How many files were written. */
+            written: number;
+        };
+        /** @description A message to a program in a room. The first is its command. */
+        RoomTalkIn: {
+            /** @description The program and its arguments. No shell reads them. */
+            command: string[];
+        } | {
+            /** @description A line for its standard input, without its end. */
+            line: string;
+        } | {
+            /**
+             * @description It gets no more input.
+             * @constant
+             */
+            end: true;
+        };
+        /** @description A message from a program in a room. `exit` or `failed` is the last, and the socket is closed after it. */
+        RoomTalkOut: {
+            /** @description A line of its standard output, without its end. A stranger’s words. */
+            line: string;
+        } | {
+            /** @description How it ended; null when it was cut off, as when its room stops. */
+            exit: number | null;
+            /** @description The end of what it said on its standard error, at most 64 KB. */
+            aside: string;
+        } | {
+            /** @description The talk broke off, and the program was ended. */
+            failed: {
+                /** @description One of the API’s codes. */
+                code: string;
+                /** @description For a person. */
+                message: string;
+            };
+        };
         /** @description The vulnerability scan of the image a build produced (`Build.scan`). */
         ScanSummary: {
             /** @description The scanner and its version — `fake` from the in-memory driver. */
@@ -7027,6 +7487,13 @@ export interface components {
             sensitive: boolean;
             /** @description Which of them changed — `services`, `auth.attributes`, `egress.allow` and so on. */
             fields: string[];
+        };
+        /** @description What has changed about a room. At least one of the two. */
+        SetAgentRoomRequest: {
+            /** @description The level of the app’s data, as its files in the room say now. The app being tried may ask the models allowed for the stricter of this and the project’s own level. Null while its files say none: then only the models allowed for the strictest level. */
+            level?: ("low" | "medium" | "high" | "very-high") | null;
+            /** @description Whether you cannot tell if its last save landed. The room may then hold the only copy, and is kept for up to 30 days and not 7. */
+            inDoubt?: boolean;
         };
         /** @description The value to store under the name in the path. */
         SetAppSecretRequest: {
@@ -7246,9 +7713,9 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "monthlyUsd": 10,
+                     *       "monthlyUsd": 50,
                      *       "spentUsd": 0.65,
-                     *       "remainingUsd": 9.35,
+                     *       "remainingUsd": 49.35,
                      *       "resetsAt": "2026-10-01T00:00:00.000Z",
                      *       "unavailable": null
                      *     }
@@ -7257,6 +7724,360 @@ export interface operations {
                 };
             };
             /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: INTERNAL, RATE_LIMITED, REQUEST_INVALID, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getAgentRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room’s id, from `openAgentRoom` or `listAgentRooms`. */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                     *       "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                     *       "person": {
+                     *         "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                     *         "name": "Bio Prof"
+                     *       },
+                     *       "work": "conversation-42",
+                     *       "image": "agent",
+                     *       "state": "stopped",
+                     *       "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                     *       "inDoubt": false,
+                     *       "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                     *       "keptUntil": "2027-01-06T08:12:31.120Z",
+                     *       "createdAt": "2026-12-30T08:01:02.004Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentRoom"];
+                };
+            };
+            /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: INTERNAL, NOT_FOUND, RATE_LIMITED, REQUEST_INVALID, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    removeAgentRoom: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One per user action, and the same key when retrying that action. */
+                "Idempotency-Key": string;
+                /** @description Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`. */
+                "Manifest-Admin-Reason"?: string;
+            };
+            path: {
+                /** @description The room’s id, from `openAgentRoom` or `listAgentRooms`. */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is gone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentRoomRemoved"];
+                };
+            };
+            /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    setAgentRoom: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One per user action, and the same key when retrying that action. */
+                "Idempotency-Key": string;
+                /** @description Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`. */
+                "Manifest-Admin-Reason"?: string;
+            };
+            path: {
+                /** @description The room’s id, from `openAgentRoom` or `listAgentRooms`. */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "level": "high"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetAgentRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description The room. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                     *       "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                     *       "person": {
+                     *         "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                     *         "name": "Bio Prof"
+                     *       },
+                     *       "work": "conversation-42",
+                     *       "image": "agent",
+                     *       "state": "running",
+                     *       "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                     *       "inDoubt": false,
+                     *       "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                     *       "keptUntil": null,
+                     *       "createdAt": "2026-12-30T08:01:02.004Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentRoom"];
+                };
+            };
+            /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, AI_BACKEND_UNAVAILABLE, AI_CATALOGUE_DISABLED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_NOT_RUNNING, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    watchRoomDoor: {
+        parameters: {
+            query?: {
+                /** @description The `n` of the last line you had. Without it, every line that is still kept. */
+                after?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The room’s id, from `openAgentRoom` or `listAgentRooms`. */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching Protocols. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This endpoint is a WebSocket; a plain GET is answered ROOM_UPGRADE_REQUIRED. */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Refused before the upgrade, as an error envelope: CSRF_ORIGIN_REFUSED, FORBIDDEN, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_INVALID, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_NOT_RUNNING, ROOM_UPGRADE_REQUIRED, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    putRoomFiles: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One per user action, and the same key when retrying that action. */
+                "Idempotency-Key": string;
+                /** @description Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`. */
+                "Manifest-Admin-Reason"?: string;
+            };
+            path: {
+                /** @description The room’s id, from `openAgentRoom` or `listAgentRooms`. */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "where": "workspace",
+                 *       "files": [
+                 *         {
+                 *           "path": "src/hello.ts",
+                 *           "base64": "ZXhwb3J0IHt9Cg=="
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["PutRoomFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description They are there. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "written": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["RoomFilesPut"];
+                };
+            };
+            /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_NOT_RUNNING, ROOM_PATH_REFUSED, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    restAgentRoom: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One per user action, and the same key when retrying that action. */
+                "Idempotency-Key": string;
+                /** @description Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`. */
+                "Manifest-Admin-Reason"?: string;
+            };
+            path: {
+                /** @description The room’s id, from `openAgentRoom` or `listAgentRooms`. */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /** @example {} */
+                "application/json": components["schemas"]["EmptyRequest"];
+            };
+        };
+        responses: {
+            /** @description The room, stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                     *       "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                     *       "person": {
+                     *         "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                     *         "name": "Bio Prof"
+                     *       },
+                     *       "work": "conversation-42",
+                     *       "image": "agent",
+                     *       "state": "stopped",
+                     *       "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                     *       "inDoubt": false,
+                     *       "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                     *       "keptUntil": "2027-01-06T08:12:31.120Z",
+                     *       "createdAt": "2026-12-30T08:01:02.004Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentRoom"];
+                };
+            };
+            /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    runInRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room’s id, from `openAgentRoom` or `listAgentRooms`. */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching Protocols. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This endpoint is a WebSocket; a plain GET is answered ROOM_UPGRADE_REQUIRED. */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Refused before the upgrade, as an error envelope: CSRF_ORIGIN_REFUSED, FORBIDDEN, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_INVALID, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_NOT_RUNNING, ROOM_UPGRADE_REQUIRED, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -8403,7 +9224,7 @@ export interface operations {
                      *       "openapi": "3.1.0",
                      *       "info": {
                      *         "title": "Manifest",
-                     *         "version": "1.10.0"
+                     *         "version": "1.11.0"
                      *       },
                      *       "paths": {}
                      *     }
@@ -9031,6 +9852,133 @@ export interface operations {
                 };
             };
             /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listAgentRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The project’s id, from `listProjects` or `createProject`. */
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rooms. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "rooms": [
+                     *         {
+                     *           "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                     *           "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                     *           "person": {
+                     *             "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                     *             "name": "Bio Prof"
+                     *           },
+                     *           "work": "conversation-42",
+                     *           "image": "agent",
+                     *           "state": "running",
+                     *           "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                     *           "inDoubt": false,
+                     *           "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                     *           "keptUntil": null,
+                     *           "createdAt": "2026-12-30T08:01:02.004Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentRoomList"];
+                };
+            };
+            /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: INTERNAL, NOT_FOUND, RATE_LIMITED, REQUEST_INVALID, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    openAgentRoom: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One per user action, and the same key when retrying that action. */
+                "Idempotency-Key": string;
+                /** @description Why you are doing this, when you are a platform administrator who is not a member of the project — or a collaborator on it doing what a collaborator may not (adding or removing a person, archiving, restoring or deleting the project, promoting a release): 1 to 500 characters once trimmed, percent-encoded as UTF-8 (`encodeURIComponent`) when it is not plain ASCII, since a header carries no other text. Refused `400 ADMIN_REASON_REQUIRED` without it. Stored with the audit event beside your name and shown to the project’s people on their event stream. Nobody else is asked, and nothing is recorded from a reason sent when none is asked — but it is always part of the request: a retry with the same Idempotency-Key sends exactly what the first did, and another reason (or none) under that key is `409 IDEMPOTENCY_KEY_REUSED`. */
+                "Manifest-Admin-Reason"?: string;
+            };
+            path: {
+                /** @description The project’s id, from `listProjects` or `createProject`. */
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "work": "conversation-42",
+                 *       "image": "agent",
+                 *       "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                 *       "key": "sk-example-not-a-real-key",
+                 *       "agentModel": "default-chat",
+                 *       "level": "medium"
+                 *     }
+                 */
+                "application/json": components["schemas"]["OpenAgentRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description The room, open; or a place in the line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "state": "new",
+                     *       "place": null,
+                     *       "room": {
+                     *         "id": "0b8f7f0e-5a3c-4a77-9d0a-6a3f3f1d2c11",
+                     *         "projectId": "c58a9190-1c1b-42e0-a0a2-a79397d85bf5",
+                     *         "person": {
+                     *           "id": "faa3ced2-b2a9-4e6e-bc81-3f1b9aeec390",
+                     *           "name": "Bio Prof"
+                     *         },
+                     *         "work": "conversation-42",
+                     *         "image": "agent",
+                     *         "state": "running",
+                     *         "sessionId": "860e32ca-5a3e-4698-8bd0-0510a63517f4",
+                     *         "inDoubt": false,
+                     *         "lastUsedAt": "2026-12-30T08:12:31.120Z",
+                     *         "keptUntil": null,
+                     *         "createdAt": "2026-12-30T08:01:02.004Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentRoomOpened"];
+                };
+            };
+            /** @description An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, AI_BACKEND_UNAVAILABLE, AI_CATALOGUE_DISABLED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_IMAGE_MISSING, ROOM_IMAGE_NOT_ALLOWED, ROOM_KEY_MISMATCH, ROOM_MODEL_NOT_HELD, ROOM_SESSION_INVALID, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED. */
             default: {
                 headers: {
                     [name: string]: unknown;

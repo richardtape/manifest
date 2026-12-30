@@ -84,6 +84,7 @@ export const PATH = {
   sessionId: z
     .uuid()
     .describe('The agent session’s id, from `startAgentSession` or `listAgentSessions`.'),
+  roomId: z.uuid().describe('The room’s id, from `openAgentRoom` or `listAgentRooms`.'),
   intakeSessionId: z
     .uuid()
     .describe('The intake session’s id, from `startIntakeSession`.'),

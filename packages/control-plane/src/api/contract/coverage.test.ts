@@ -4,8 +4,12 @@ import { buildServer } from '../server.js'
 import { testDeps } from '../testing.js'
 import { fastifyPath } from './route.js'
 
-/** Documented, never defined: the stream upgrades, and defineRoute answers JSON (Task 12). */
-const DOCUMENTED_ONLY = ['GET /v1/projects/:projectId/events']
+/** Documented, never defined: the streams upgrade, and defineRoute answers JSON (Task 12). */
+const DOCUMENTED_ONLY = [
+  'GET /v1/projects/:projectId/events',
+  'GET /v1/agent-rooms/:roomId/run',
+  'GET /v1/agent-rooms/:roomId/door',
+]
 
 describe('every /v1 route is a definition (P5a Task 6)', () => {
   it('defines every /v1 route but the stream, which is documented and never defined', async () => {

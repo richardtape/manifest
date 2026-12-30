@@ -173,5 +173,8 @@ Each type, and the one sentence that says what it means; *Event types* has an ex
 | `project.archived` | The project was switched off by its owner: each of its names answers a page saying so, its instances are retired and its services stopped. Its code, data, secrets and records are kept, and it can be restored. |
 | `project.restored` | A switched-off project was restored. Nothing started: its names answer the switched-off page until its next deploy brings the app back on its kept data. Its delegated tokens stay revoked. |
 | `project.deleted` | The project, which never launched, was deleted by its owner: switched off, then its repository, every data volume, every secret and its model budgets destroyed, and its names released. Its record and this trail remain; its name (slug) is free for another project. The last event a project has. |
+| `agent_room.opened` | A room began to run: the closed place where an agent works on this project’s app, for one person and one piece of work. |
+| `agent_room.stopped` | A room was stopped. What ran in it ended, and its files are kept: `openAgentRoom` wakes it. |
+| `agent_room.removed` | A room was removed, with every file in it. Not published for a deleted project, whose last event is `project.deleted`. |
 
 <!-- /event-types -->

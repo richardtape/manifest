@@ -181,6 +181,11 @@ const RECORD_SUBMITTED = { status: 409, code: 'LAUNCH_RECORD_SUBMITTED' } as con
  */
 const APPROVAL_NOT_NEEDED = { status: 409, code: 'APPROVAL_NOT_NEEDED' } as const
 
+/** Opening a room with a session of nobody's: what everybody who HOLDS `agent:room` is told. */
+const ROOM_SESSION = { status: 409, code: 'ROOM_SESSION_INVALID' } as const
+/** A room's sockets, asked with a plain GET by whoever may open them. */
+const ROOM_SOCKET = { status: 426, code: 'ROOM_UPGRADE_REQUIRED' } as const
+
 function refusalOf(expected: Exclude<Expectation, 'pass'>): {
   status: RefusalStatus
   code: ErrorCode
@@ -274,6 +279,10 @@ interface Fixture {
    * is answered the session as it is.
    */
   agentSessionId: string
+  /** A room of the OWNER'S that runs (the agent rooms plan, step 2). */
+  roomId: string
+  /** Another of theirs, stopped and kept: a new one for each case, since a case may remove it. */
+  keptRoom: () => Promise<string>
   /** An intake session the OWNER started in setup (FE-1) — what the intake end row is aimed at. */
   intakeSessionId: string
   /** One PENDING question per route and per actor (P5b Task 7); see `request` above. */
@@ -1833,6 +1842,176 @@ const ROUTES: RouteCase[] = [
       'token-privileged': { status: 403, code: 'FORBIDDEN' },
     },
   },
+  /**
+   * AGENTS' ROOMS (the agent rooms plan, step 2). A room is ONE PERSON'S: the fixture's are the owner's, so whoever else holds
+   * `agent:room` — the collaborator, the administrator — is `403 FORBIDDEN` where a room is worked in, and passes where one is
+   * ended. The tokens are the owner's, so they pass. Opening names a session of nobody: past the capability, every actor who
+   * holds it is told so. The two sockets answer a plain GET `426`, as the event stream does.
+   */
+  {
+    method: 'POST',
+    url: '/v1/projects/:projectId/agent-rooms',
+    request: (f) => ({
+      url: `/v1/projects/${f.projectId}/agent-rooms`,
+      payload: {
+        ...{
+          work: 'authz',
+          image: 'agent',
+          sessionId: randomUUID(),
+          key: 'sk-of-nobody',
+        },
+        ...{ agentModel: 'default-chat', level: null },
+      },
+    }),
+    expect: {
+      owner: ROOM_SESSION,
+      collaborator: ROOM_SESSION,
+      stranger: 404,
+      admin: ROOM_SESSION,
+      anonymous: 401,
+      'token-capable': ROOM_SESSION,
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': ROOM_SESSION,
+    },
+  },
+  {
+    method: 'GET',
+    url: '/v1/projects/:projectId/agent-rooms',
+    request: (f) => ({ url: `/v1/projects/${f.projectId}/agent-rooms` }),
+    expect: {
+      owner: 'pass',
+      collaborator: 'pass',
+      stranger: 404,
+      admin: 'pass',
+      anonymous: 401,
+      'token-capable': 'pass',
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': 'pass',
+    },
+  },
+  {
+    method: 'GET',
+    url: '/v1/agent-rooms/:roomId',
+    request: (f) => ({ url: `/v1/agent-rooms/${f.roomId}` }),
+    expect: {
+      owner: 'pass',
+      collaborator: 'pass',
+      stranger: 404,
+      admin: 'pass',
+      anonymous: 401,
+      'token-capable': 'pass',
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': 'pass',
+    },
+  },
+  {
+    method: 'PATCH',
+    url: '/v1/agent-rooms/:roomId',
+    request: (f) => ({
+      url: `/v1/agent-rooms/${f.roomId}`,
+      payload: { inDoubt: false },
+    }),
+    expect: {
+      owner: 'pass',
+      collaborator: 403,
+      stranger: 404,
+      admin: 403,
+      anonymous: 401,
+      'token-capable': 'pass',
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': 'pass',
+    },
+  },
+  {
+    method: 'PUT',
+    url: '/v1/agent-rooms/:roomId/files',
+    request: (f) => ({
+      url: `/v1/agent-rooms/${f.roomId}/files`,
+      payload: { where: 'workspace', files: [{ path: 'a.txt', base64: '' }] },
+    }),
+    expect: {
+      owner: 'pass',
+      collaborator: 403,
+      stranger: 404,
+      admin: 403,
+      anonymous: 401,
+      'token-capable': 'pass',
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': 'pass',
+    },
+  },
+  {
+    method: 'GET',
+    url: '/v1/agent-rooms/:roomId/run',
+    request: (f) => ({ url: `/v1/agent-rooms/${f.roomId}/run` }),
+    expect: {
+      owner: ROOM_SOCKET,
+      collaborator: 403,
+      stranger: 404,
+      admin: 403,
+      anonymous: 401,
+      'token-capable': ROOM_SOCKET,
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': ROOM_SOCKET,
+    },
+  },
+  {
+    method: 'GET',
+    url: '/v1/agent-rooms/:roomId/door',
+    request: (f) => ({ url: `/v1/agent-rooms/${f.roomId}/door` }),
+    expect: {
+      owner: ROOM_SOCKET,
+      collaborator: 403,
+      stranger: 404,
+      admin: 403,
+      anonymous: 401,
+      'token-capable': ROOM_SOCKET,
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': ROOM_SOCKET,
+    },
+  },
+  {
+    method: 'POST',
+    url: '/v1/agent-rooms/:roomId/rest',
+    request: async (f) => ({
+      url: `/v1/agent-rooms/${await f.keptRoom()}/rest`,
+      payload: {},
+    }),
+    expect: {
+      owner: 'pass',
+      collaborator: 'pass',
+      stranger: 404,
+      admin: 'pass',
+      anonymous: 401,
+      'token-capable': 'pass',
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': 'pass',
+    },
+  },
+  {
+    method: 'DELETE',
+    url: '/v1/agent-rooms/:roomId',
+    request: async (f) => ({ url: `/v1/agent-rooms/${await f.keptRoom()}` }),
+    expect: {
+      owner: 'pass',
+      collaborator: 'pass',
+      stranger: 404,
+      admin: 'pass',
+      anonymous: 401,
+      'token-capable': 'pass',
+      'token-incapable': 403,
+      'token-other-project': 404,
+      'token-privileged': 'pass',
+    },
+  },
   {
     method: 'GET',
     url: '/v1/agent-budget',
@@ -2582,6 +2761,8 @@ export function describeAuthorizationContract(
         // Task 10: `startAgentSession` and `endAgentSession` assert `agent:session`, which the mint
         // route gives an owner's token (neither privileged nor person-only).
         'agent:session',
+        // The agent rooms plan, step 2: every room operation but the two reads asserts it, and it is mintable.
+        'agent:room',
         // The launch path plan's Task 10: `draftIamRegistration` asserts `launch:draft`, which the
         // mint route gives an owner's token (neither privileged nor person-only) — and Task 11's
         // `draftPrivacyAssessment` the same.
@@ -2724,6 +2905,27 @@ export function describeAuthorizationContract(
       const removable = await ensureTestUser(deps.db, 'platform_admin')
       await addMember(deps.db, body.id, removable.id, 'collaborator')
 
+      const keptRoom = async (work = randomUUID() as string) => {
+        const id = randomUUID()
+        const at = new Date()
+        await deps.rooms.store.add({
+          ...{ id, projectId: body.id, work, image: 'agent', state: 'stopped' },
+          userId: (await ensureTestUser(deps.db, 'bio_prof')).id,
+          ...{ sessionId: null, heavy: false, inDoubt: false },
+          ...{ lastUsedAt: at, createdAt: at },
+        })
+        return id
+      }
+      // Opened by the keeper itself: whose key it is, is `rooms.test.ts`'s subject.
+      const roomId = await keptRoom('authz-runs')
+      await deps.rooms.atWork().keeper.open({
+        ...{ projectId: body.id, work: 'authz-runs' },
+        userId: (await ensureTestUser(deps.db, 'bio_prof')).id,
+        image: { name: 'agent', digest: 'sha256:0' },
+        sessionId: (agentSession.json() as { session: { id: string } }).session.id,
+        orders: { key: 'sk-of-the-fixture', agentModel: 'default-chat', appModels: [] },
+      })
+
       // Written once, by the last row's first case (Task 14a).
       const declaredLevels: Classification[] = []
       fixture = {
@@ -2732,6 +2934,8 @@ export function describeAuthorizationContract(
         removableUserId: removable.id,
         tokenId: token.json().token.id,
         agentSessionId: (agentSession.json() as { session: { id: string } }).session.id,
+        roomId,
+        keptRoom,
         intakeSessionId: (intakeSession.json() as { session: { id: string } }).session.id,
         pendingActionId: {
           confirm: await questions('confirm'),
@@ -3094,6 +3298,13 @@ export function describeAuthorizationContract(
             })
             if (codeOf(response.body) !== 'PROJECT_ARCHIVED') continue
             const operation = operations.get(`${route.method} ${route.url}`)
+            // A socket is in the document and is no definition: its codes are read there.
+            const socket = document.paths[route.url.replace(/:(\w+)/g, '{$1}')]?.['get']
+            if (
+              operation === undefined &&
+              socket?.['x-manifest-error-codes'].includes('PROJECT_ARCHIVED')
+            )
+              continue
             if (operation === undefined)
               outsideTheDocument.push(`${route.method} ${route.url}`)
             else answered.add(operation.operationId)
@@ -3193,7 +3404,7 @@ export function describeAuthorizationContract(
      * refuses every change — so nothing this measurement asks can move anything the rows above read.
      */
     it(
-      'declares ADMIN_REASON_REQUIRED on exactly the operations that ask an administrator who is not a member for a reason — the 24 [M5] measured, and runLoadRehearsal since the load rehearsal plan’s Task 5',
+      'declares ADMIN_REASON_REQUIRED on exactly the operations that ask an administrator who is not a member for a reason — the 24 [M5] measured, runLoadRehearsal, and the five that change a room',
       async () => {
         const admin = await ensureTestUser(deps.db, 'platform_admin')
         expect(await removeMember(deps.db, fixture.projectId, admin.id)).toBe('removed')
@@ -3253,14 +3464,19 @@ export function describeAuthorizationContract(
           'draftPrivacyAssessment',
           'endAgentSession',
           'mintToken',
+          'openAgentRoom',
+          'putRoomFiles',
           'rejectPendingAction',
+          'removeAgentRoom',
           'removeMember',
           'requestApproval',
+          'restAgentRoom',
           'restoreProject',
           'runLoadRehearsal',
           'runRehearsal',
           'sendIamRegistration',
           'sendPrivacyAssessment',
+          'setAgentRoom',
           'setAppSecret',
           'startAgentSession',
           'startBuild',

@@ -54,6 +54,8 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { createBuildRunner, createRetirer } from '../releases/index.js'
 import { createLoadRehearsalRuns, NullReviewer } from '../launch/index.js'
+import { createRooms } from '../rooms/index.js'
+import { createFakeRooms } from '../runtime/index.js'
 import type { Classification } from '../spec/index.js'
 import type { AiKeyService } from '../ai/index.js'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
@@ -845,6 +847,8 @@ export async function testDeps(): Promise<ServerDeps> {
     MANIFEST_REGISTRY_TOKEN_KEY: issuer.keyPath,
     MANIFEST_REGISTRY_TOKEN_CERT: issuer.certPath,
     MANIFEST_BUILD_CREDENTIAL_SECRET: 'c'.repeat(32),
+    MANIFEST_ROOM_WALL: 'container',
+    MANIFEST_ROOM_IMAGES: `agent=sha256:${'a'.repeat(64)}`,
   })
   const masterKeypair = await generateMasterKeypair()
   const { idp, keypair } = await testSamlMaterial()
@@ -874,6 +878,13 @@ export async function testDeps(): Promise<ServerDeps> {
     },
   })
   registerBackgroundWork(() => loadRehearsals.idle())
+  // The REAL keeper and rows, over rooms in memory. Its clock is not running: a test that wants a look asks for one.
+  const rooms = createRooms({
+    ...{ db, bus, ...config.rooms },
+    ...{ driver: async () => createFakeRooms(), everyMs: 2 ** 31 - 1 },
+  })
+  await rooms.start()
+  registerBackgroundWork(() => rooms.idle())
   // The webhook's sync writes `app_specs` and events off the request: same drain (final review, M2).
   const sourceSync = createSerialQueue()
   registerBackgroundWork(() => sourceSync.idle())
@@ -890,6 +901,7 @@ export async function testDeps(): Promise<ServerDeps> {
     catalogue: declaredCatalogue(),
     // The REAL bus, one per server: a test subscribes to exactly what its routes publish.
     bus,
+    rooms,
     // The REAL registry, one per server (FE-33): a test's revoke closes exactly its own streams.
     streams: createStreamRegistry(),
     /**

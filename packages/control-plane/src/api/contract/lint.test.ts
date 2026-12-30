@@ -66,8 +66,14 @@ const ACCEPTED: Record<string, { why: string; at?: readonly string[] }> = {
     why: 'Manifest has no stated licence yet; stating one is the project owner’s decision, not the documentation’s. Accepted until it is stated.',
   },
   'no-unused-components': {
-    why: '`StreamFrame` is the WebSocket’s message, referenced from `x-manifest-websocket`, which the linter does not walk; `ManifestYaml` documents the file an agent writes and is deliberately referenced by no operation — `Spec.spec` is the parsed file, typed loosely, and a `$ref` would change a generated type.',
-    at: ['#/components/schemas/StreamFrame', '#/components/schemas/ManifestYaml'],
+    why: '`StreamFrame` and the three of a room are WebSockets’ messages, referenced from `x-manifest-websocket`, which the linter does not walk; `ManifestYaml` documents the file an agent writes and is deliberately referenced by no operation — `Spec.spec` is the parsed file, typed loosely, and a `$ref` would change a generated type.',
+    at: [
+      '#/components/schemas/StreamFrame',
+      '#/components/schemas/RoomDoorLine',
+      '#/components/schemas/RoomTalkIn',
+      '#/components/schemas/RoomTalkOut',
+      '#/components/schemas/ManifestYaml',
+    ],
   },
 }
 

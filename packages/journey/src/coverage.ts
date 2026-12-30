@@ -105,6 +105,22 @@ export const JOURNEY: readonly JourneyStep[] = [
       'getAgentBudget',
     ],
   },
+  // The agent rooms plan, step 2. No `make demo*` drives them yet: `api/rooms.live.docker.test.ts` does, with real rooms.
+  {
+    step: 'Give an agent a closed room to work in: open it, put files in, talk to a program there, and stop or remove it',
+    who: 'either',
+    operations: [
+      'openAgentRoom',
+      'getAgentRoom',
+      'listAgentRooms',
+      'putRoomFiles',
+      'runInRoom',
+      'watchRoomDoor',
+      'setAgentRoom',
+      'restAgentRoom',
+      'removeAgentRoom',
+    ],
+  },
   {
     step: 'Ask for a privileged action and wait for a person',
     who: 'agent',

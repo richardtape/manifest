@@ -16,7 +16,19 @@ import { describe, expect, it } from 'vitest'
  * one of them — an operation that no client calls is a claim about the API's completeness,
  * and the list is where that claim is recorded.
  */
+const NO_ROOMS_HERE =
+  'an agent’s room is worked in by a server that runs an agent (the faculty front-end’s), never by a person in a browser; its events are on this console’s stream, and P11’s console is where an administrator would see rooms'
 const DELIBERATELY_UNCALLED: Record<string, string> = {
+  // The agent rooms plan, step 2 (2026-12-30): their caller is `manifest-app`’s server, from step 3.
+  openAgentRoom: NO_ROOMS_HERE,
+  listAgentRooms: NO_ROOMS_HERE,
+  getAgentRoom: NO_ROOMS_HERE,
+  setAgentRoom: NO_ROOMS_HERE,
+  putRoomFiles: NO_ROOMS_HERE,
+  restAgentRoom: NO_ROOMS_HERE,
+  removeAgentRoom: NO_ROOMS_HERE,
+  runInRoom: NO_ROOMS_HERE,
+  watchRoomDoor: NO_ROOMS_HERE,
   // **EMPTY AGAIN SINCE THE LOAD REHEARSAL PLAN'S TASK 7 (sitting 5, 2026-10-15)**, and that is a measurement: every
   // operation has a caller. Its Task 5 parked THREE here naming Task 7 as their remover — `runLoadRehearsal`,
   // `getLoadRehearsal` and `listLoadRehearsals`, on the wire a sitting before the launch checklist's *Run the load

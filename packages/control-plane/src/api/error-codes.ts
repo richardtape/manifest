@@ -47,6 +47,8 @@ export type ErrorFamily =
   | 'AgentSessionError'
   | 'ProjectStateError'
   | 'BuildingError'
+  | 'RoomError'
+  | 'RoomOrderError'
 
 interface Entry {
   status: number
@@ -66,6 +68,18 @@ const api = (status: number, summary: string, remedy: string): Entry => ({
 const bad = (summary: string, remedy: string): Entry => ({
   status: 400,
   families: ['BadRequestError'],
+  summary,
+  remedy,
+})
+const room = (status: number, summary: string, remedy: string): Entry => ({
+  status,
+  families: ['RoomError'],
+  summary,
+  remedy,
+})
+const order = (summary: string, remedy: string): Entry => ({
+  status: 409,
+  families: ['RoomOrderError'],
   summary,
   remedy,
 })
@@ -842,6 +856,65 @@ export const ERROR_CODES = {
     remedy:
       'Archive it instead (`archiveProject`) to switch it off for everyone; its data and records are kept for their retention period. One the delete switched off is restored with `restoreProject`.',
   },
+
+  // rooms/ and runtime/rooms/ — agents' rooms (§11, §12; the agent rooms plan, step 2).
+  ROOMS_NOT_OFFERED: room(
+    503,
+    'This platform offers no rooms: no administrator has said how strong their walls must be.',
+    'Ask a platform administrator to choose one. No room opens without it.',
+  ),
+  ROOM_WALL_TOO_WEAK: room(
+    503,
+    'This platform asks for stronger walls around a room than its machine can give, so none opens.',
+    'Ask a platform administrator: the machine needs gVisor, or the platform a weaker setting where only test accounts work.',
+  ),
+  ROOM_ENGINE: room(
+    503,
+    'The platform could not make, reach or change the room.',
+    'Try again in a minute. What the room held is kept. If it recurs, tell a platform administrator, whose log says what happened.',
+  ),
+  ROOM_IMAGE_NOT_ALLOWED: room(
+    409,
+    'No image of that name is allowed for rooms.',
+    'Name one that a platform administrator has allowed, or ask them to allow it.',
+  ),
+  ROOM_IMAGE_MISSING: room(
+    503,
+    'An image that the room is made of is not on the platform’s machine.',
+    'Ask a platform administrator to put it there: nothing is fetched as a room opens.',
+  ),
+  ROOM_NOT_RUNNING: room(
+    409,
+    'The room is stopped, so nothing can be run or written in it. Its files are kept.',
+    'Open it again (`openAgentRoom` with the same `work`). One is stopped after 45 minutes without use, when its agent session ends, and when the platform restarts.',
+  ),
+  ROOM_PATH_REFUSED: room(
+    400,
+    'A file’s path leads out of the folder it was to be written in, or is not a plain path. Nothing was written.',
+    'Give a path within that folder, with no `..` and no leading `/`.',
+  ),
+  ROOM_OF_ANOTHER: room(
+    409,
+    'A room of this id belongs to another project.',
+    'Open a room for your own work (`openAgentRoom`).',
+  ),
+  ROOM_SESSION_INVALID: order(
+    'There is no such agent session of yours at work on this project.',
+    'Start one (`startAgentSession`), and give its id and its key.',
+  ),
+  ROOM_KEY_MISMATCH: order(
+    'The key is not the one of the agent session that was named.',
+    'Give the key that `startAgentSession` answered for that session. If it was lost, end that session and start another.',
+  ),
+  ROOM_MODEL_NOT_HELD: order(
+    'The agent session may not call the model that the agent is to use.',
+    'Name one of the session’s own `models` (`listAgentSessions`).',
+  ),
+  ROOM_UPGRADE_REQUIRED: api(
+    426,
+    'This is a WebSocket; a plain GET cannot read it.',
+    'Open the same URL as a WebSocket (`wss://`), with the same credential.',
+  ),
 
   // ai/sessions.ts — a model session's start (§10; the front-end enablement plan's Task 10, Spec
   // actions 1 and 5). Each refused BEFORE anything is minted; the statuses are the registry's.

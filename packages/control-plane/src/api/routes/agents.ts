@@ -346,9 +346,9 @@ export const agentRoutes = [
     errors: [],
     examples: {
       response: {
-        monthlyUsd: 10,
+        monthlyUsd: 50,
         spentUsd: 0.65,
-        remainingUsd: 9.35,
+        remainingUsd: 49.35,
         resetsAt: '2026-10-01T00:00:00.000Z',
         unavailable: null,
       },

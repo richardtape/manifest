@@ -20,6 +20,7 @@ Every step from an idea to a launched app, who takes it, and the operations that
 | Read a running app’s recent output to debug it | either | `listInstances`, `getInstanceOutput` |
 | Describe an app before it exists, on a model the platform pays for | person | `startIntakeSession`, `endIntakeSession` |
 | Give an agent model access, charged to you, and see what it has spent | either | `startAgentSession`, `listAgentSessions`, `endAgentSession`, `getAgentBudget` |
+| Give an agent a closed room to work in: open it, put files in, talk to a program there, and stop or remove it | either | `openAgentRoom`, `getAgentRoom`, `listAgentRooms`, `putRoomFiles`, `runInRoom`, `watchRoomDoor`, `setAgentRoom`, `restAgentRoom`, `removeAgentRoom` |
 | Ask for a privileged action and wait for a person | agent | `listPendingActions`, `getPendingAction` |
 | Answer an agent’s question | person | `confirmPendingAction`, `rejectPendingAction` |
 | See what a first launch needs | either | `getLaunchReadiness`, `getLaunchRecords` |

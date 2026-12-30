@@ -88,6 +88,8 @@ const WIRE_CLASSES = [
   'AgentSessionError',
   'ProjectStateError',
   'BuildingError',
+  'RoomError',
+  'RoomOrderError',
 ] as const
 
 /**

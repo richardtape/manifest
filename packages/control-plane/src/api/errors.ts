@@ -13,6 +13,8 @@ import type { ManifestError } from '../errors/index.js'
 import { IdempotencyConflictError } from './idempotency.js'
 import { CsrfRefusedError } from './csrf.js'
 import { AgentSessionError, AiError, CatalogueError } from '../ai/index.js'
+import { RoomOrderError } from '../rooms/index.js'
+import { RoomError } from '../runtime/index.js'
 import { OutputError } from '../observability/index.js'
 import { ERROR_CODES } from './error-codes.js'
 import { RequestValidationError } from './contract/route.js'
@@ -815,6 +817,25 @@ function mapError(error: unknown): { status: number; body: UnsentRefusal } {
       status: ERROR_CODES[error.code].status,
       body: {
         error: { code: error.code, message: error.message, ...sessionFacts(error) },
+      },
+    }
+  }
+
+  // Agents' rooms (the agent rooms plan, step 2). What the engine itself said names containers and paths: it is the
+  // operator's, and the key was taken out of it where it was thrown.
+  if (error instanceof RoomError || error instanceof RoomOrderError) {
+    const engine = error.code === 'ROOM_ENGINE'
+    if (engine) console.error(`[rooms] ${error.message}`)
+    return {
+      status: ERROR_CODES[error.code].status,
+      body: {
+        error: {
+          code: error.code,
+          message: engine
+            ? 'the platform could not do this with the room'
+            : error.message,
+          hint: engine ? ERROR_CODES.ROOM_ENGINE.remedy : error.hint,
+        },
       },
     }
   }

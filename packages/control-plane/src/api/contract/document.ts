@@ -19,6 +19,7 @@ import '../representations/errors.js'
 import { UNVERSIONED } from '../unversioned.js'
 import { readsBody, type AnyRoute } from './route.js'
 import { component, ref, representations, requests } from './schemas.js'
+import { roomStreamPaths } from './room-sockets.js'
 import { STREAM_PATH, streamPathItem } from './websocket.js'
 
 /**
@@ -133,11 +134,16 @@ import { STREAM_PATH, streamPathItem } from './websocket.js'
  * `Incident.replacing`. Additive; each new field REQUIRED, so a client or fixture that BUILDS one must supply it (the
  * mock's do), and an event recorded before 1.10.0 replays without it. That plan's Tasks 6 and 7 add to this one bump.
  *
+ * **`1.11.0` SINCE THE AGENT ROOMS PLAN'S STEP 2 (2026-12-30)**: agents' rooms — `openAgentRoom`, `listAgentRooms`,
+ * `getAgentRoom`, `setAgentRoom`, `putRoomFiles`, `restAgentRoom`, `removeAgentRoom`, and two WebSockets, `runInRoom` and
+ * `watchRoomDoor`, documented as the event stream is — the capability `agent:room`, twelve codes, and three events,
+ * `agent_room.opened`, `.stopped` and `.removed`. All additive.
+ *
  * Three files carry it and two tests hold them together: this constant,
  * `packages/contract/openapi.json`'s `info.version` (GENERATED — `pnpm contract:write`,
  * never edited) and `packages/contract/package.json`.
  */
-export const CONTRACT_VERSION = '1.10.0'
+export const CONTRACT_VERSION = '1.11.0'
 
 type JsonSchema = Record<string, unknown>
 
@@ -165,6 +171,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     'Questions for a person: a delegated token that asks for a privileged action waits here until a person confirms or rejects it.',
   projects:
     'A project, its three environments, its members, and the validation of its manifest.yaml.',
+  rooms:
+    'Closed rooms for agents that work on an app: open one for a piece of work, talk to a program in it, put files in, and stop or remove it. What runs there reaches the models its session holds and the package mirror, and nothing else.',
   secrets:
     'The values of an app’s declared secrets, per environment — set and cleared, and never read back.',
   source:
@@ -479,6 +487,7 @@ export function openApiDocument(routes: readonly AnyRoute[]): JsonSchema {
   // D23.2's stream: documented, never defined — it upgrades, and defineRoute answers JSON
   // (P5a Decision 34). Its path sorts among the others'.
   paths[STREAM_PATH] = streamPathItem() as Record<string, JsonSchema>
+  Object.assign(paths, roomStreamPaths())
   const sortedPaths = Object.fromEntries(
     Object.keys(paths)
       .sort((a, b) => a.localeCompare(b))

@@ -60,6 +60,13 @@ export const CAPABILITIES = [
    * session asks it too — a token only for the sessions it started.
    */
   'agent:session',
+  /**
+   * AN AGENT'S ROOM: opening one, talking to what runs in it, and ending it (§11; the agent rooms plan, step 2). Its OWN
+   * capability, for `agent:session`'s reason: a token minted before there were rooms gains no program to run. The same
+   * people hold it; mintable, for one project, neither privileged nor person-only. What it reaches is a closed room and
+   * never an environment. A room is one person's: another's is refused whoever holds this, but for ending it.
+   */
+  'agent:room',
   'members:manage',
   'build:create',
   'release:create',
@@ -458,6 +465,7 @@ const OWNER: readonly Capability[] = [
   'secret:write',
   'output:read',
   'agent:session',
+  'agent:room',
   'members:manage',
   'build:create',
   'release:create',

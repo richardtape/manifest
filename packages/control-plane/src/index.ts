@@ -11,7 +11,13 @@ import { loadConfig } from './config.js'
 import { createMailer } from './mail/index.js'
 import { db } from './db/index.js'
 import { createCaddyClient } from './routing/index.js'
-import { createDockerDriver, createEngineClient } from './runtime/index.js'
+import { createRooms } from './rooms/index.js'
+import {
+  createDockerDriver,
+  createDockerRooms,
+  createEngineClient,
+  ROOM_DOOR_IMAGE,
+} from './runtime/index.js'
 import {
   createGithubSourceDriver,
   createLocalSourceDriver,
@@ -30,7 +36,7 @@ import {
 import { createSourceObserver, loadReservedLabels } from './projects/index.js'
 import { expirePendingActions } from './tokens/index.js'
 import { createAppSecrets, loadMasterKeypair, scrubSecretEnv } from './secrets/index.js'
-import { createServiceCredentials } from './services/index.js'
+import { createServiceCredentials, SERVICE_CATALOGUE } from './services/index.js'
 import { createSamlSpFor } from './identity/index.js'
 import { createEventBus, createStreamRegistry } from './observability/index.js'
 import {
@@ -364,6 +370,23 @@ const loadGenerator = createLoadGenerator({
   hardStopMs: config.loadRehearsal.hardStopMs,
 })
 
+/**
+ * AGENTS' ROOMS (§11; the agent rooms plan, step 2): none until an administrator chooses a wall. A database of a room's own is
+ * the MongoDB that apps are given, by its digest. The door is an image of ours, which `make seed` builds.
+ */
+const rooms = createRooms({
+  ...{ db, bus, ...config.rooms },
+  driver: (wall) =>
+    createDockerRooms({
+      engine: createEngineClient({ socketPath: config.dockerSocket }),
+      wall,
+      images: {
+        door: ROOM_DOOR_IMAGE,
+        database: `${SERVICE_CATALOGUE.mongo.image}@${SERVICE_CATALOGUE.mongo.digest}`,
+      },
+    }),
+})
+
 const app = await buildServer({
   db,
   config,
@@ -399,6 +422,7 @@ const app = await buildServer({
   // subscribes to.
   bus,
   streams,
+  rooms,
   retirer,
   builds,
   sourceSync,
@@ -527,6 +551,10 @@ const pendingActionsExpired = (await expirePendingActions(db)).length
  * is on the boot line, because a preparation nobody can see is indistinguishable from none.
  */
 const sourcePrepared = await source.prepare()
+
+// BEFORE `listen` too: a room that still runs has nobody who talks to it, and its door a key that nobody can take back. It is
+// stopped and kept. Never fatal: with no rooms the platform serves its apps as before.
+const roomsStarted = await rooms.start()
 
 await app.listen({ port: config.port, host: '127.0.0.1' })
 
@@ -678,6 +706,8 @@ console.log(
     // indistinguishable from one that never ran, which is what the line above says
     // about the recovery and is why this is beside it.
     pendingActionsExpired,
+    // The agent rooms plan: `no-wall` while MANIFEST_ROOM_WALL is unset, `failed` with its own line, or the wall that is given.
+    rooms: roomsStarted === 'ready' ? rooms.wall() : roomsStarted,
     // Task 11: how many repositories the source driver gave today's hooks.
     sourceRepositoriesPrepared: sourcePrepared.repositories,
     msg: 'control plane ready',

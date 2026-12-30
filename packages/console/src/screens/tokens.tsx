@@ -82,6 +82,11 @@ const CAPABILITIES = everyCapability([
    * and by their monthly agent budget, and a token ends only the sessions it started.
    */
   'agent:session',
+  /**
+   * A closed room where the agent works on this app, for the person who minted the token (the agent rooms plan, step 2).
+   * It reaches no environment. Mintable, like the model key that its door needs.
+   */
+  'agent:room',
   'members:manage',
   'build:create',
   'release:create',
