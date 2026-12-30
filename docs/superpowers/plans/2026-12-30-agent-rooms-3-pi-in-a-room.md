@@ -37,16 +37,16 @@
 | `ROOM_TOO_LARGE` | `refused`, and the work is kept. **To trace in Task 4:** can we learn that its last save landed without opening the room? If so, say `inDoubt: false` and begin anew |
 | the others | `refused`: each is a mistake of ours |
 
-- **A6. A new token needs a new session.** A room takes only a session that the same token started (`rooms/orders.ts`), and `carryOn` (`build/round/index.ts`) swaps `live.token` and leaves `live.session`. When the token changed, the old session is ended and another started for what is left of its cap. **To check:** whether the new token may end the old one's session and read what it spent; if not, that is an `FE-n`, and not a way round.
+- **A6. A new token needs a new session.** A room takes only a session that the same token started (`rooms/orders.ts`), and `carryOn` (`build/round/index.ts`) swaps `live.token` and leaves `live.session`. When the token changed, the old session is ended and another started for what is left of its cap. **Checked in the platform's code:** the new token may read what the old session spent (`listAgentSessions`), and may not end it (`FORBIDDEN`: a token ends only what it started). So the old session is ended with the old token, before `carryOn` swaps it. A failure there holds nothing up: the session has its own end.
 
 **By task:**
 
-- **Task 1:** `ws` 8.22.0 and `@types/ws` become dependencies of `packages/server` (decided here: the *Decisions* table needs `ws` for its pause and for the status of a refused upgrade).
+- **Task 1:** `ws` 8.22.0 and `@types/ws` become dependencies of `packages/server` (`@types/ws` is not in the pnpm store, so adding it needs the network; decided here: the *Decisions* table needs `ws` for its pause and for the status of a refused upgrade).
 - **Task 2:** `build/desk.ts` has 396 lines of its 400, so the binding is a file of its own, `build/desk-rooms.ts`.
 - **Task 3, npm:** `NPM_CONFIG_REGISTRY` is an `ENV` of `kit/Dockerfile:53`, which an `.npmrc` cannot override. It leaves the `ENV` and is set for each program from `room.json`. `kit.test.ts:95` and `history.mjs:38` follow.
 - **Task 3, `/sessions`:** `fresh.mjs` already copies on `EXDEV`, so the rename does not fail. The reason for the change is another: the home is memory, and what is set aside there is lost when the room stops. No old containers of pi's are on this machine (looked, 2026-12-30), so none needs carrying over; one without `/sessions` is made anew.
-- **Task 3 ends with a marker**, `/job/ready`, written when pi's folder is fresh.
-- **Task 4, `up`:** the platform waits for the database and the door, and not for `fresh.mjs`, so `roomPlace` waits for the marker before anything is put in. Opening a room that already runs replaces its door alone, so `roomPlace` itself ends the old programs and makes pi's folder fresh.
+- **Task 3 ends with a marker**, `/tmp/.fresh`, written by the image's own command once `fresh.mjs` has ended, as in the trial (`room/pi/start-room`). Not in `/job`: the agent cannot write there, and it outlives a stop, so an old marker would lie. `/tmp` is memory, and empty at each start.
+- **Task 4, `up`:** the platform waits for the database and the door, and not for `fresh.mjs`, so `roomPlace` waits for the marker before anything is put in. Opening a room that already runs replaces its door alone, so `roomPlace` itself ends the old programs and runs `fresh.mjs`, and there waits for that program's own end and not for the marker, which is from before.
 - **Task 4, `heard`:** the door's line is not the proxy's. It has `port`, `status`, `cost` (a string), `fallbacks` (a string) and a nested `heard`; only `port: 'agent'` counts. The trial's `heardIn` (`door-log.ts:30`) has the mapping. Test it on lines that a real door printed.
 - **Task 4, `run`:** `runInRoom` takes no environment, so the command sets `MFA_PI_PROGRAM` itself, for `ended.mjs`.
 - **Task 4, `put`:** `home` is `/home/agent`, so pi's files are under `.pi/agent/`.
