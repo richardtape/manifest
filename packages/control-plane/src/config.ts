@@ -85,6 +85,27 @@ function parseGatewayModelOptions(entry: string, value: string): GatewayModelOpt
 /** `ai/capable.ts`'s name: the capable model is its own setting's, never an entry of this one. */
 const CAPABLE_NAME = 'default-chat-large'
 
+/** By content alone: a tag can be moved to another image after it was allowed. */
+const ROOM_IMAGE =
+  /^([a-z0-9][a-z0-9-]{0,39})=((?:[a-z0-9][a-z0-9.:/_-]*@)?sha256:[0-9a-f]{64})$/
+function parseRoomImages(value: string): Record<string, string> {
+  const images: Record<string, string> = {}
+  for (const entry of value
+    .split(',')
+    .map((one) => one.trim())
+    .filter((one) => one !== '')) {
+    const [, name, image] = ROOM_IMAGE.exec(entry) ?? []
+    if (name === undefined || image === undefined || Object.hasOwn(images, name))
+      throw new ConfigError(
+        'CONFIG_INVALID',
+        `invalid configuration — MANIFEST_ROOM_IMAGES has '${entry}': each entry is <name>=<image>, an image by its sha256 ` +
+          'digest and never by a tag, and each name once',
+      )
+    images[name] = image
+  }
+  return images
+}
+
 function parseGatewayModels(value: string): GatewayModelEntry[] {
   const form =
     '<name>=ubc-ai-gateway/<model>@<level>[:<option>], comma-separated — a level is low, medium, high or very-high ' +
@@ -477,8 +498,21 @@ const envSchema = z.object({
    * the laptop — at UBC the numbers are his). The month is a person's, on their own LiteLLM user;
    * the cap is one session's, on its key, and never more than what remains of the month.
    */
-  MANIFEST_AGENT_MONTHLY_USD: z.coerce.number().positive().default(10),
-  MANIFEST_AGENT_SESSION_CAP_USD: z.coerce.number().positive().default(2),
+  MANIFEST_AGENT_MONTHLY_USD: z.coerce.number().positive().default(50),
+  MANIFEST_AGENT_SESSION_CAP_USD: z.coerce.number().positive().default(10),
+  /**
+   * AGENTS' ROOMS (§11, §12; the agent rooms plan, step 2). **THE WALL HAS NO DEFAULT: without it no room opens**, so nobody
+   * who deploys this gets the weaker one unasked. `container` is for a developer's machine and test accounts; `gvisor` for
+   * real instructors, and is refused where Docker has no `runsc`, never weakened. EMPTY IS UNSET.
+   */
+  MANIFEST_ROOM_WALL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.enum(['container', 'gvisor']).optional(),
+  ),
+  /** `<name>=<digest or local id>,…`: the images a room may be made of, each by a name of the administrator's. */
+  MANIFEST_ROOM_IMAGES: z.string().default(''),
+  /** How many run at once on this machine: each may use 5 GB. Everybody else waits their turn. */
+  MANIFEST_ROOMS_AT_ONCE: z.coerce.number().int().positive().default(2),
   /**
    * THE AGENT THAT BUILDS AN APP WHOSE LEVEL IS ABOVE THE CAPABLE MODEL'S (§7, §10 and §26 as Spec action 10 and
    * the U1 spec action amended them; the front-end enablement plan's Task 14a — Rich, 2026-09-28: *"make this a
@@ -710,6 +744,12 @@ export interface Config {
     sessionCapUsd: number
     llmUrl: string
     builderModels: 'capable' | 'on-premise'
+  }
+  /** Agents' rooms. `wall` undefined: none opens. */
+  rooms: {
+    wall: 'container' | 'gvisor' | undefined
+    images: Record<string, string>
+    atOnce: number
   }
   /** An intake session's bounds (Spec action 5): all the platform's, because the platform pays. */
   intake: {
@@ -1045,6 +1085,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       sessionCapUsd: raw.MANIFEST_AGENT_SESSION_CAP_USD,
       llmUrl: raw.MANIFEST_AGENT_LLM_URL,
       builderModels: raw.MANIFEST_AGENT_BUILDER_MODELS,
+    },
+    rooms: {
+      wall: raw.MANIFEST_ROOM_WALL,
+      images: parseRoomImages(raw.MANIFEST_ROOM_IMAGES),
+      atOnce: raw.MANIFEST_ROOMS_AT_ONCE,
     },
     intake: {
       model: raw.MANIFEST_INTAKE_MODEL,

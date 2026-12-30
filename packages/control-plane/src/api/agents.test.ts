@@ -203,9 +203,9 @@ describe('agent sessions (the front-end enablement plan’s Task 10)', () => {
     await withAgentServer(async (ctx, lite) => {
       const first = await start(ctx, { cookies: ctx.ownerCookies })
       expect(first.statusCode, first.body).toBe(201)
-      expect((first.json() as Started).session.capUsd).toBe(2)
+      expect((first.json() as Started).session.capUsd).toBe(10)
 
-      lite.spend(`mf-person-${ctx.userId}`, 9.5)
+      lite.spend(`mf-person-${ctx.userId}`, 49.5)
       const second = await start(
         ctx,
         { cookies: ctx.ownerCookies },
@@ -215,7 +215,7 @@ describe('agent sessions (the front-end enablement plan’s Task 10)', () => {
       expect((second.json() as Started).session.capUsd).toBe(0.5)
       expect(keyGenerations(lite).at(-1)?.body?.max_budget).toBe(0.5)
 
-      lite.spend(`mf-person-${ctx.userId}`, 10)
+      lite.spend(`mf-person-${ctx.userId}`, 50)
       const minted = keyGenerations(lite).length
       const third = await start(ctx, { cookies: ctx.ownerCookies })
       expect(refusal(third)).toEqual({ status: 409, code: 'AGENT_BUDGET_EXHAUSTED' })
@@ -251,7 +251,7 @@ describe('agent sessions (the front-end enablement plan’s Task 10)', () => {
         { cookies: ctx.ownerCookies },
         { name: 'y', capUsd: 50 },
       )
-      expect((more.json() as Started).session.capUsd).toBe(2)
+      expect((more.json() as Started).session.capUsd).toBe(10)
     })
   })
 
@@ -700,9 +700,9 @@ describe('agent sessions (the front-end enablement plan’s Task 10)', () => {
       })
       expect(res.statusCode, res.body).toBe(200)
       expect(res.json()).toMatchObject({
-        monthlyUsd: 10,
+        monthlyUsd: 50,
         spentUsd: 0.4,
-        remainingUsd: 9.6,
+        remainingUsd: 49.6,
         unavailable: null,
       })
       expect((res.json() as { resetsAt: string }).resetsAt).toMatch(/-01T00:00:00/)
@@ -716,7 +716,7 @@ describe('agent sessions (the front-end enablement plan’s Task 10)', () => {
       })
       expect(fresh.json()).toMatchObject({
         spentUsd: 0,
-        remainingUsd: 10,
+        remainingUsd: 50,
         unavailable: null,
       })
     })

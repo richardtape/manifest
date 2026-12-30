@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DoorOrders, RoomDriver } from '../runtime/index.js'
 import { createLine } from './line.js'
+import type { Ends } from './ends.js'
 import type { RoomRow, RoomStore } from './store.js'
 
 const MINUTE = 60_000
@@ -68,12 +69,15 @@ export function createKeeper({
   now = Date.now,
   log = (line) => console.error(line),
   ended = () => {},
+  endsOf = async () => new Map(),
 }: {
   driver: RoomDriver
   store: RoomStore
   limits: RoomLimits
   now?: () => number
   log?: (line: string) => void
+  /** The rooms whose project, person or session is no more. Asked at every look, of all of them. */
+  endsOf?: (rows: RoomRow[]) => Promise<Ends>
   /** Told of every stop and removal, once it is done. */
   ended?: (row: RoomRow, how: 'stopped' | 'removed', why: RoomEnd) => void
 }) {
@@ -217,6 +221,22 @@ export function createKeeper({
 
     /** Every 30 seconds: what has been idle, what holds too much, and a disk that is nearly full. */
     async look(): Promise<void> {
+      const rows = await store.all()
+      const ends: Ends = await endsOf(rows).catch((error: Error) => {
+        log(`[rooms] whose rooms have ended is not known: ${error.message}`)
+        return new Map()
+      })
+      await each(
+        rows.filter(({ id }) => ends.has(id)),
+        async (row) => {
+          const end = ends.get(row.id)!
+          if (end.how === 'removed') return take(row, end.why)
+          // Opened again meanwhile, with another session: that one is asked about at the next look.
+          const was = rows.find(({ id }) => id === row.id)
+          if (row.state === 'running' && row.sessionId === was?.sessionId)
+            await stop(row, end.why)
+        },
+      )
       const running = (await store.all()).filter(({ state }) => state === 'running')
       if (running.length === 0) return
       const free = await driver.free().catch((error: Error) => {

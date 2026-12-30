@@ -163,11 +163,32 @@ describe('configuration', () => {
 
   // The front-end enablement plan's Task 9 (Decision 22, Rich 2026-09-27) and FE-1 (Spec action 5):
   // the numbers an agent session and an intake session are bounded by, each a platform setting.
+  // The agent rooms plan, step 2.
+  it('opens no room until a wall is chosen, and takes images by their content alone', () => {
+    const load = (more: Record<string, string>) =>
+      loadConfig({ ...base, MANIFEST_ENV: 'development', ...more }).rooms
+    expect(load({})).toEqual({ wall: undefined, images: {}, atOnce: 2 })
+    expect(load({ MANIFEST_ROOM_WALL: '' }).wall).toBeUndefined()
+    const digest = `sha256:${'a'.repeat(64)}`
+    expect(
+      load({
+        ...{ MANIFEST_ROOM_WALL: 'gvisor', MANIFEST_ROOMS_AT_ONCE: '6' },
+        MANIFEST_ROOM_IMAGES: `agent=${digest}, other=registry.ubc.ca/a/b@${digest}`,
+      }),
+    ).toEqual({
+      ...{ wall: 'gvisor', atOnce: 6 },
+      images: { agent: digest, other: `registry.ubc.ca/a/b@${digest}` },
+    })
+    expect(() => load({ MANIFEST_ROOM_WALL: 'none' })).toThrow(/MANIFEST_ROOM_WALL/)
+    for (const bad of ['agent=agent:latest', 'agent', `a=${digest},a=${digest}`])
+      expect(() => load({ MANIFEST_ROOM_IMAGES: bad })).toThrow(/MANIFEST_ROOM_IMAGES/)
+  })
   it('defaults the agent budget and the intake bounds to the numbers Rich decided', () => {
     const config = loadConfig({ ...base, MANIFEST_ENV: 'development' })
     expect(config.agent).toEqual({
-      monthlyUsd: 10,
-      sessionCapUsd: 2,
+      // Rich, 2026-12-29: what a person may spend with an agent that works in a room.
+      monthlyUsd: 50,
+      sessionCapUsd: 10,
       llmUrl: 'http://127.0.0.1:7106/v1',
       // Spec action 10 (Task 14a): a confidential project's building agent may call the capable model.
       builderModels: 'capable',

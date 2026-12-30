@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull } from 'drizzle-orm'
 import { agentSessions, delegatedTokens, projectMembers, type Db } from '../db/index.js'
 import {
   eventFrame,
@@ -401,6 +401,12 @@ export async function startAgentSession(
 }
 
 // ---------------------------------------------------------------- read
+
+/** Several at once, for whoever looks at all that is at work. */
+export const agentSessionsById = (db: Db, ids: string[]): Promise<AgentSessionRow[]> =>
+  ids.length === 0
+    ? Promise.resolve([])
+    : db.select().from(agentSessions).where(inArray(agentSessions.id, ids))
 
 export async function agentSessionById(
   db: Db,

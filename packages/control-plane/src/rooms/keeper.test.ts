@@ -7,6 +7,7 @@ import {
   type RoomAsk,
   type RoomEnd,
 } from './keeper.js'
+import type { Ends } from './ends.js'
 import { memoryRooms, type RoomStore } from './store.js'
 
 const MINUTE = 60_000
@@ -183,6 +184,34 @@ describe('when it stops', () => {
     )
     expect(await driver.state(id)).toBe('stopped')
     expect(ends).toEqual(['ann stopped credential-gone'])
+  })
+})
+
+describe('when what it stood on is no more', () => {
+  it('is stopped or removed at the next look, and one opened again meanwhile is not', async () => {
+    const [ann, bob] = [
+      await idOf(keeper.open(ask('ann'))),
+      await idOf(keeper.open(ask('bob'))),
+    ]
+    let asked = 0
+    const next = createKeeper({
+      ...{ driver, store, limits: { ...LIMITS, atOnce: 2 }, now: () => clock },
+      ended: (row, how, why) => ends.push(`${row.work} ${how} ${why}`),
+      endsOf: async (rows) => {
+        asked += 1
+        // Bob carries on with a new session as we look.
+        if (asked === 1) await store.change(bob, { sessionId: 's-new' })
+        const now: Ends = new Map([[bob, { how: 'stopped', why: 'credential-gone' }]])
+        if (rows.some(({ id }) => id === ann))
+          now.set(ann, { how: 'removed', why: 'project-ended' })
+        return now
+      },
+    })
+    await next.look()
+    expect(ends).toEqual(['ann removed project-ended'])
+    expect(await driver.state(bob)).toBe('running')
+    await next.look()
+    expect(ends.at(-1)).toBe('bob stopped credential-gone')
   })
 })
 

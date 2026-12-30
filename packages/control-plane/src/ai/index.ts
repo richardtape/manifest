@@ -92,6 +92,7 @@ export type {
 export {
   AgentSessionError,
   agentSessionById,
+  agentSessionsById,
   agentSessionsOf,
   cachedPersonSpend,
   endAgentSession,

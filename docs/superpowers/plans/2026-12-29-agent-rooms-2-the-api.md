@@ -58,7 +58,8 @@
 
 ### Task 4: The settings, and what ends a room
 
-- [ ] The three settings, and the two caps' new defaults. `doctor` says when the wall is not the one asked for. An archive, a delete, a member's removal, a token's revoke and a session's end each stop or remove rooms, beside where they end sessions. `make seed` builds the door. **Commit** — `feat(rooms): settings, and every end of a room`
+- [x] The three settings, and the two caps' new defaults. **What ends a room is read, not told:** at each look the keeper asks the database for the rooms whose project, membership or session is no more (`ends.ts`), so an end that was cut short leaves none behind. **Commit** — `feat(rooms): settings, and every end of a room`
+- [ ] The keeper made at boot, with its look every 30 seconds and its tidying every hour; `make seed` builds the door; `doctor` says when no wall is chosen, or when the one asked for is not there. *Goes with Task 5, whose server needs it.*
 
 ### Task 5: The API
 
@@ -75,3 +76,6 @@
 ### Task 8: A review of the whole, as step 1's
 
 ## What executing this plan found
+
+- **The whole unit tier on this branch (2026-12-29, 23:41): 3667 passed, 207 files**, on a throwaway Postgres; the packages and the console pass too, once `packages/contract` is built, which a new worktree needs. It was run before Task 4: run it again before a merge. **Not run: the platform's Docker tier**, which wants 7100 stopped, and Rich's word.
+- **To move with the contract (Task 5, 7):** `getAgentBudget`'s example and the mock's fixture still say 10 USD a month.
