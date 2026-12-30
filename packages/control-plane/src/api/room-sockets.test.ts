@@ -187,10 +187,11 @@ describe('runInRoom', () => {
         )
         let most = 0
         let last = performance.now()
-        const clock = setInterval(() => {
+        const tick = () => {
           most = Math.max(most, performance.now() - last)
           last = performance.now()
-        }, 5)
+        }
+        const clock = setInterval(tick, 5)
         const ear = its.connect('run')
         let got = 0
         ear.socket.on('message', () => (got += ear.frames.pop()?.lines?.length ?? 0))
