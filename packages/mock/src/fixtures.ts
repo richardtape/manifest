@@ -965,7 +965,7 @@ export function agentSessions(
   }
 }
 
-/** Instructor One's month: $10, of which $0.65 is spent — or all of it, or unreadable. */
+/** Instructor One's month: $50, of which $0.65 is spent — or all of it, or unreadable. */
 export function agentBudget(
   now: number,
   state: 'ok' | 'exhausted' | 'unavailable',
@@ -976,17 +976,17 @@ export function agentBudget(
   ).toISOString()
   if (state === 'unavailable')
     return {
-      monthlyUsd: 10,
+      monthlyUsd: 50,
       spentUsd: null,
       remainingUsd: null,
       resetsAt: null,
       unavailable: SPEND_UNKNOWN,
     }
-  const spentUsd = state === 'exhausted' ? 10 : 0.65
+  const spentUsd = state === 'exhausted' ? 50 : 0.65
   return {
-    monthlyUsd: 10,
+    monthlyUsd: 50,
     spentUsd,
-    remainingUsd: Math.round((10 - spentUsd) * 1e6) / 1e6,
+    remainingUsd: Math.round((50 - spentUsd) * 1e6) / 1e6,
     resetsAt,
     unavailable: null,
   }

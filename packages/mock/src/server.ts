@@ -6,6 +6,7 @@ import {
   type Server,
   type ServerResponse,
 } from 'node:http'
+import { pathToFileURL } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import * as f from './fixtures.js'
 import { READY, REPLAY, scripted, SCAN_SILENCE_MS } from './script.js'
@@ -51,6 +52,14 @@ import {
   type SendBody,
   type TeamSubmissionBody,
 } from './launch.js'
+
+import {
+  createMockRooms,
+  smallProgram,
+  type MockRooms,
+  type RoomProgram,
+  type RoomsState,
+} from './rooms.js'
 
 export { MockRefusal }
 
@@ -205,6 +214,16 @@ export interface MockOptions {
    * Off, nothing answers differently.
    */
   fleet?: 'off' | 'demo'
+  /**
+   * Agents' rooms (the agent rooms plan, step 2; `rooms.ts`): `MANIFEST_MOCK_ROOMS=full` — every place is taken, so opening one
+   * waits; `=off` — the platform offers none, `503 ROOMS_NOT_OFFERED`. Unset, `open`.
+   */
+  rooms?: RoomsState
+  /**
+   * What runs in a room: a function, or — for a mock that is a process of its own — `MANIFEST_MOCK_ROOM_PROGRAM`, the absolute
+   * path of a module whose default export is one. Unset, `smallProgram`.
+   */
+  roomProgram?: RoomProgram
   /** §12's silent scan window; shortened by a test that must not wait ten seconds. */
   scanSilenceMs?: number
 }
@@ -230,6 +249,9 @@ interface Context {
   fleet: Fleet | undefined
   /** `MANIFEST_MOCK_LOAD`'s one run, kept by the server (`launch.ts`'s `LoadRun`). */
   loadRuns: LoadRuns
+  /** The pretend rooms, kept by the server. */
+  rooms: MockRooms
+  validate: Validate
 }
 
 interface Answer {
@@ -631,6 +653,16 @@ const ANSWERS: Record<string, Answerer> = {
       'Open it with a WebSocket client; @manifest/contract’s subscribe() does.',
     )
   },
+  openAgentRoom: (ctx) => ctx.rooms.open(ctx),
+  listAgentRooms: (ctx) => ctx.rooms.list(),
+  getAgentRoom: (ctx) => ctx.rooms.get(ctx),
+  setAgentRoom: (ctx) => ctx.rooms.set(ctx),
+  putRoomFiles: (ctx) => ctx.rooms.put(ctx),
+  restAgentRoom: (ctx) => ctx.rooms.rest(ctx),
+  removeAgentRoom: (ctx) => ctx.rooms.remove(ctx),
+  // The two sockets are upgrades, handled below, as the stream is.
+  runInRoom: (ctx) => ctx.rooms.plainGet(ctx),
+  watchRoomDoor: (ctx) => ctx.rooms.plainGet(ctx),
   // THE CHECKLIST AND THE RECORDS AT THE SCRIPTED STAGE (the launch path plan's Task 13; `launch.ts`).
   getLaunchReadiness: (ctx) =>
     ok('LaunchReadiness', launchReadiness(launchOf(ctx), ctx.now)),
@@ -796,7 +828,7 @@ const ANSWERS: Record<string, Answerer> = {
       throw new MockRefusal(
         409,
         'AGENT_BUDGET_EXHAUSTED',
-        "this month's agent budget of $10 is spent ($10.00 so far)",
+        "this month's agent budget of $50 is spent ($50.00 so far)",
         undefined,
         undefined,
         undefined,
@@ -804,7 +836,7 @@ const ANSWERS: Record<string, Answerer> = {
           limit: {
             scope: 'person',
             period: 'month',
-            amountUsd: 10,
+            amountUsd: 50,
             resetsAt: f.agentBudget(ctx.now, 'exhausted').resetsAt,
           },
         },
@@ -816,7 +848,7 @@ const ANSWERS: Record<string, Answerer> = {
         id: f.AGENT_SESSION_ID,
         models: f.agentModels(atHigh(ctx.options)),
         name: body.name ?? 'an agent session',
-        capUsd: body.capUsd ?? 2,
+        capUsd: body.capUsd ?? 10,
         via:
           ctx.credential === 'token'
             ? { tokenId: f.TOKEN_ID, tokenName: f.TOKEN.name }
@@ -1296,6 +1328,16 @@ interface Stored {
   body: string
 }
 
+/** The program of a mock that is a process of its own. Read when the first one runs, and again for none. */
+function programAt(path: string | undefined): RoomProgram {
+  if (path === undefined || path === '') return smallProgram
+  const loaded = import(pathToFileURL(path).href) as Promise<{ default: RoomProgram }>
+  loaded.catch((error: unknown) =>
+    console.error(`manifest-mock: MANIFEST_MOCK_ROOM_PROGRAM: ${String(error)}`),
+  )
+  return async (command, io) => (await loaded).default(command, io)
+}
+
 export function createMockServer(options: MockOptions = {}): Server {
   const resolved: Required<MockOptions> = {
     role:
@@ -1354,6 +1396,13 @@ export function createMockServer(options: MockOptions = {}): Server {
         ? process.env.MANIFEST_MOCK_INTAKE
         : 'open'),
     fleet: options.fleet ?? (process.env.MANIFEST_MOCK_FLEET === 'demo' ? 'demo' : 'off'),
+    rooms:
+      options.rooms ??
+      (process.env.MANIFEST_MOCK_ROOMS === 'full' ||
+      process.env.MANIFEST_MOCK_ROOMS === 'off'
+        ? process.env.MANIFEST_MOCK_ROOMS
+        : 'open'),
+    roomProgram: options.roomProgram ?? programAt(process.env.MANIFEST_MOCK_ROOM_PROGRAM),
     scanSilenceMs:
       options.scanSilenceMs ??
       (process.env.MANIFEST_MOCK_SCAN_MS === undefined
@@ -1395,6 +1444,10 @@ export function createMockServer(options: MockOptions = {}): Server {
   let buildSucceedsAt: number | undefined
   /** `MANIFEST_MOCK_LOAD`'s one run (`launch.ts`): undefined until `runLoadRehearsal` starts it. */
   const loadRuns: LoadRuns = { current: undefined }
+  const rooms = createMockRooms({
+    ...{ state: resolved.rooms, program: resolved.roomProgram },
+    models: f.agentModels(atHigh(resolved)),
+  })
 
   const server = createServer((request, response) => {
     // FE-30 (contract 1.6.0): EVERY answer carries a request id, as the platform's does — set
@@ -1616,6 +1669,8 @@ export function createMockServer(options: MockOptions = {}): Server {
         steppedUp,
         fleet,
         loadRuns,
+        rooms,
+        validate,
       })
 
       // EVERY BODY IS VALIDATED ON ITS WAY OUT, in-process. A mock that lies is worse than
@@ -1709,7 +1764,9 @@ export function createMockServer(options: MockOptions = {}): Server {
   const sockets = new WebSocketServer({ noServer: true })
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url ?? '/', 'http://mock.invalid')
-    if (!/^\/v1\/projects\/[^/]+\/events$/.test(url.pathname)) {
+    const [, roomId, end] =
+      /^\/v1\/agent-rooms\/([^/]+)\/(run|door)$/.exec(url.pathname) ?? []
+    if (roomId === undefined && !/^\/v1\/projects\/[^/]+\/events$/.test(url.pathname)) {
       socket.destroy()
       return
     }
@@ -1723,6 +1780,26 @@ export function createMockServer(options: MockOptions = {}): Server {
       request.headers.authorization === undefined
     ) {
       socket.end('HTTP/1.1 401 Unauthorized\r\nconnection: close\r\n\r\n')
+      return
+    }
+    if (roomId !== undefined) {
+      const refused = rooms.refusal(roomId)
+      if (refused !== null) {
+        const body = envelope(randomUUID(), refused.code, refused.message, refused.hint)
+        socket.end(
+          `HTTP/1.1 ${refused.status} Refused\r\ncontent-type: application/json\r\n` +
+            `content-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
+        )
+        return
+      }
+      const after = Number(url.searchParams.get('after') ?? 0)
+      void ready.then(({ validate }) => {
+        // It may have been stopped since.
+        if (rooms.refusal(roomId) !== null) return socket.destroy()
+        sockets.handleUpgrade(request, socket, head, (ws) =>
+          end === 'run' ? rooms.run(ws, roomId, validate) : rooms.door(ws, roomId, after),
+        )
+      })
       return
     }
     const projectId = decodeURIComponent(url.pathname.split('/')[3] ?? '')

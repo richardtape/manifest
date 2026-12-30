@@ -12,3 +12,6 @@ export type { Validate, Validation } from './validate.js'
 // P11's demo fleet (`MANIFEST_MOCK_FLEET=demo`): its builder and its ids, for the administrator's console's tests.
 export { createFleet, FLEET_PROJECTS, fleetId, KIND } from './fleet.js'
 export type { Fleet, FleetAnswer, FleetContext } from './fleet.js'
+// Agents' rooms: what a test's own pretend program is given (`MockOptions.roomProgram`).
+export { smallProgram } from './rooms.js'
+export type { RoomFolder, RoomIo, RoomProgram, RoomsState } from './rooms.js'

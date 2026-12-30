@@ -538,7 +538,7 @@ describe('Task 13 — the states the document’s examples cannot show', () => {
     ).toEqual({
       scope: 'person',
       period: 'month',
-      amountUsd: 10,
+      amountUsd: 50,
       resetsAt: nextMonth,
     })
     expect(
