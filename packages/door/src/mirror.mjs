@@ -41,22 +41,23 @@ export function namesAsked({ missingSoFar, log }) {
   const gone = () => missingSoFar + missing.size
   const full = () => gone() >= MAX_MISSING
   const place = () => gone() + asking.size < MAX_MISSING
-  const say = () => log({ event: 'missing', missing: gone() })
+  /** With those on their way: whatever the answer, the name goes out. A door that ends now has said so. */
+  const say = () => log({ event: 'missing', missing: gone() + asking.size })
   const next = () => {
     while (waiting.length > 0 && (place() || full())) waiting.shift()()
   }
   const ok = (status) => status >= 200 && status < 400
   const found = (path) => {
     known.add(path)
-    if (missing.delete(path)) {
-      say()
-      next()
-    }
+    const [was, wasAsked] = [missing.delete(path), asking.delete(path)]
+    if (!was && !wasAsked) return
+    say()
+    next()
   }
   const miss = (path, status) => {
-    const first = !missing.has(path)
     missing.set(path, status)
-    if (first) say()
+    if (asking.delete(path)) say()
+    next()
   }
   function begin(path, { ask, again, tooMany }) {
     // It has gone out once: not again.
@@ -65,6 +66,7 @@ export function namesAsked({ missingSoFar, log }) {
       return ask((status) => ok(status) && found(path))
     if (full()) return tooMany()
     asking.add(path)
+    say()
     let answered = false
     ask(
       (status) => {
@@ -73,8 +75,6 @@ export function namesAsked({ missingSoFar, log }) {
         // Whatever the answer was, the name went out.
         if (ok(status)) found(path)
         else miss(path, status)
-        asking.delete(path)
-        next()
       },
       () => !answered,
     )

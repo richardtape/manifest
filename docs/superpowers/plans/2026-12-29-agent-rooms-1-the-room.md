@@ -137,3 +137,11 @@ Refusals are a `RoomError` with a code: `ROOM_NOT_RUNNING`, `ROOM_IMAGE_MISSING`
 - **F3, the walls' twin did its work:** the first address for this machine was an IPv6 one that nobody reached, the twin neither.
 - **F4, a search for the key found itself** on its own command line. It is now given in base64, beside decoys in a file and in an environment that it must find.
 - **`isolated` and the doors' own network hold:** the door reaches the gateway and the mirror, and none of the platform's database, edge, sign-in or registry, which S8's door could.
+- **Task 7, the review (2026-12-29).** A fresh reader, as somebody who wants out: no way out of a room, to the key or into another room. One Critical and eight Important faults, all mended, each with a test but where it says otherwise:
+  - **C1:** a few MB of empty lines cost our own process gigabytes. Lines are now kept as bytes and made as they are read.
+  - **I1 to I3:** a room of another project was cleared away as it was refused; a failed opening went on working after it had answered; the count of names could be lost, or miss those on their way.
+  - **I4: a deleted file that is still written to is in no count of a room's disk.** `free()` sees it, in bytes and in files. **Step 2's 30-second look must read both, and stop rooms below the floor.** *No test here.*
+  - **I5 to I8:** a frozen `tar`, a listener that throws, a folder that may not be written to, and many small writes aside.
+  - **Minor, mended:** M2 to M4, M6 to M10, M12, and labels and log limits on our helpers. *M7's fixed addresses, M2 and M12 have no test of their own.*
+  - **Accepted:** a program can dodge the end of its dropped talk, inside its own room, until `rest` (M1); `docker volume prune -a` run by hand could take the marker of a room that is stopped, whose next opening then begins afresh (M5).
+- **Still to do here:** Task 6, gVisor, and memory past its limit with a second room at work. Both want a quiet laptop: Rich said on the day that it was under heavy load.

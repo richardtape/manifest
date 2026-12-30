@@ -1,6 +1,8 @@
 // Listens to one answer of the model's as it passes, and keeps nothing of it but numbers. The tokens too, since a
 // streamed answer never says its cost.
 const MOST_LINE = 1024 * 1024
+/** One that comes whole: a hundred embeddings are a few MB, and its numbers are at its end. */
+const MOST_WHOLE = 8 * 1024 * 1024
 const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null)
 /** The first piece often only says who speaks. */
 const isWord = (p) => {
@@ -46,10 +48,11 @@ export function listening(headers = {}, now = () => performance.now()) {
   const spent = (u) => {
     const i = count(u?.prompt_tokens),
       o = count(u?.completion_tokens)
-    if (i !== null && o !== null)
+    // An embedding has none that come out.
+    if (i !== null && (o !== null || (!streamed && u.completion_tokens === undefined)))
       tokens = {
         in: i,
-        out: o,
+        out: o ?? 0,
         cached: count(u.prompt_tokens_details?.cached_tokens) ?? 0,
       }
   }
@@ -84,7 +87,7 @@ export function listening(headers = {}, now = () => performance.now()) {
         }
         all.forEach(line)
       }
-      if (rest.length > MOST_LINE) {
+      if (rest.length > (streamed ? MOST_LINE : MOST_WHOLE)) {
         rest = ''
         over = true
       } // of no piece we know: it is passed on, and not looked at

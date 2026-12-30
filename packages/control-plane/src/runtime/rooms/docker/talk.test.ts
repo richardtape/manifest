@@ -33,6 +33,8 @@ beforeEach(async () => {
         res.writeHead(status, { 'content-type': 'application/json' })
         res.end(JSON.stringify(body))
       }
+      if (req.url!.includes('/containers/stopped/'))
+        return answer(409, { message: 'container abc is not running' })
       if (req.url!.includes('/containers/gone/'))
         return answer(404, { message: 'no such container' })
       if (req.url!.endsWith('/exec')) {
@@ -166,8 +168,8 @@ it('ends the program of a talk that was dropped, or that Docker let go of', asyn
 })
 it('says so when the container is gone', async () => {
   const one = start('gone')
-  await expect(all(one.lines)).rejects.toThrow('no such container')
-  await expect(one.closed).rejects.toThrow('no such container')
+  await expect(all(one.lines)).rejects.toThrow('does not run')
+  await expect(one.closed).rejects.toThrow('does not run')
 })
 
 it('sends nothing but the request when it has no body to send: the daemon would take it for input', async () => {
@@ -183,4 +185,33 @@ it('sends nothing but the request when it has no body to send: the daemon would 
   socket.write('its orders')
   await until(() => first !== '')
   expect(first).toBe('its orders')
+})
+
+it('ends a program again when its talk failed before the program had begun, and never keeps our own process for it', async () => {
+  runs = () => {}
+  const one = start()
+  one.drop()
+  expect(await one.closed).toBeNull()
+  await until(() => made.length >= 1)
+})
+it('keeps the end alone of what is said aside, however small its pieces', async () => {
+  runs = (socket) => {
+    const small = Buffer.concat(
+      Array.from({ length: 200_000 }, (_, n) => frame(String(n % 10), 2)),
+    )
+    socket.write(small)
+    socket.end(frame('the end', 2))
+  }
+  const one = start()
+  const began = performance.now()
+  await one.closed
+  expect(one.aside().endsWith('the end')).toBe(true)
+  expect(one.aside().length).toBeLessThanOrEqual(64 * 1024)
+  expect(performance.now() - began).toBeLessThan(5_000)
+})
+it('says that a room does not run, when Docker says that its container does not', async () => {
+  await expect(start('stopped').closed).rejects.toMatchObject({
+    code: 'ROOM_NOT_RUNNING',
+  })
+  await expect(start('gone').closed).rejects.toMatchObject({ code: 'ROOM_NOT_RUNNING' })
 })

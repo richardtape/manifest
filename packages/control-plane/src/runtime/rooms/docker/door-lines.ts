@@ -3,6 +3,7 @@ import type { EngineClient } from '../../docker/engine.js'
 import type { DoorLine, DoorOrders } from '../room-driver.js'
 import { Lines } from '../talk-lines.js'
 import { frames } from './frames.js'
+import { MISSING } from './names.js'
 
 /** Kept for whoever listens again after a break. */
 const KEPT = 5_000
@@ -32,21 +33,34 @@ export class DoorLines {
     const one = { n: this.#last, line }
     this.#kept.push(one)
     if (this.#kept.length > KEPT) this.#kept.shift()
-    for (const on of this.#on) on(one)
+    for (const on of [...this.#on]) this.#tell(on, one)
+  }
+  /** One that throws is let go: the others, and the door itself, are not to suffer for it. */
+  #tell(on: (line: DoorLine) => void, one: DoorLine): void {
+    try {
+      on(one)
+    } catch {
+      this.#on.delete(on)
+      console.error('[rooms] a listener to a door failed, and is let go')
+    }
   }
   listen(after: number, on: (line: DoorLine) => void): () => void {
-    for (const one of this.#kept) if (one.n > after) on(one)
     this.#on.add(on)
+    for (const one of this.#kept)
+      if (one.n > after && this.#on.has(on)) this.#tell(on, one)
     return () => this.#on.delete(on)
   }
 }
 
-/** The names a room has used up, by what its last door said, which its stopped container still has. */
+/** The names a room has used up, by what its last door said, which its container still has. Stop it first. */
 export async function missingSoFar(
   engine: EngineClient,
   container: string,
 ): Promise<number> {
-  if ((await engine.get(`/containers/${container}/json`)) === undefined) return 0
+  const about = await engine.get<{ Config: { Labels?: Record<string, string> | null } }>(
+    `/containers/${container}/json`,
+  )
+  if (about === undefined) return 0
   let count: number | undefined
   let any = false
   const lines = new Lines({ pause: () => {}, resume: () => {} })
@@ -59,7 +73,8 @@ export async function missingSoFar(
     const missing = parsed(text)?.['missing']
     if (typeof missing === 'number') count = missing
   }
-  return count ?? (any ? ALL_NAMES : 0)
+  // One that never spoke began at what it was made with.
+  return count ?? (any ? ALL_NAMES : Number(about.Config.Labels?.[MISSING] ?? 0))
 }
 
 /**

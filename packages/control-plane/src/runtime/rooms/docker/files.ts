@@ -69,6 +69,7 @@ export async function putFiles(
   container: string,
   where: RoomFolder,
   files: RoomFile[],
+  within = 60_000,
 ): Promise<void> {
   const { path, user } = FOLDERS[where]
   const tar = tarOf(files)
@@ -76,19 +77,35 @@ export async function putFiles(
     ...{ AttachStdin: true, AttachStdout: true, AttachStderr: true, User: user },
     Cmd: ['/bin/sh', '-c', 'umask 022; exec tar -x -o -f - -C "$1"', 'sh', path],
   })
-  if (made === undefined) throw new Error('the room has gone')
+  if (made === undefined)
+    throw new RoomError('ROOM_NOT_RUNNING', 'the room has gone', 'Open it again.')
   const { socket } = await engine.hijack(`/exec/${made.Id}/start`, {
     Detach: false,
     Tty: false,
   })
   await new Promise<void>((resolve, reject) => {
+    // It runs as the agent, which may stop it where it stands.
+    const late = setTimeout(() => {
+      reject(new Error('the room did not take the files in time'))
+      socket.destroy()
+    }, within)
     socket.on('error', reject)
-    socket.on('close', () => resolve())
+    socket.on('close', () => {
+      clearTimeout(late)
+      resolve()
+    })
     socket.resume()
     socket.end(tar)
   })
   const about = await engine.get<{ ExitCode: number | null }>(`/exec/${made.Id}/json`)
-  if (about?.ExitCode !== 0)
+  // Ended from outside, or gone: the room stopped as it took them.
+  if (typeof about?.ExitCode !== 'number' || about.ExitCode === 137)
+    throw new RoomError(
+      'ROOM_NOT_RUNNING',
+      'the room stopped as it took the files',
+      'Open it, and send them again.',
+    )
+  if (about.ExitCode !== 0)
     throw new RoomError(
       'ROOM_PATH_REFUSED',
       'the room did not take the files',

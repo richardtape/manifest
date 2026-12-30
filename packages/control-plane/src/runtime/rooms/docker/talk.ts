@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
-import { EngineError, type EngineClient } from '../../docker/engine.js'
-import type { Talk } from '../room-driver.js'
-import { Lines } from '../talk-lines.js'
+import type { EngineClient } from '../../docker/engine.js'
+import { RoomError, type Talk } from '../room-driver.js'
+import { Lines, Tail } from '../talk-lines.js'
 import { frames } from './frames.js'
 
 /** The last of what a program says beside its lines: for our log, and never whole. */
@@ -14,11 +14,20 @@ const MARK = 'MANIFEST_TALK'
  * Ends the program of a talk that was dropped. One that reads its input ends with it; another goes on, and nobody would
  * know (S8). It is the one with our mark that was started from outside (its parent is 0): what IT started has the mark
  * too, and is left to whoever runs the room, who may want the app it is trying to go on.
+ *
+ * A program that wants to can dodge this, in its own room: only `rest` is sure to end everything.
  */
 const ENDS = `for p in /proc/[0-9]*; do
   grep -qs "^PPid:[[:space:]]*0$" "$p/status" || continue
   tr '\\0' '\\n' 2>/dev/null < "$p/environ" | grep -qxF "$1" && kill -KILL "\${p#/proc/}"
 done; exit 0`
+
+const notRunning = () =>
+  new RoomError(
+    'ROOM_NOT_RUNNING',
+    'this room does not run',
+    'Open it first: one is stopped when nobody has used it for a while.',
+  )
 
 /**
  * Two-way talk with a program in a container, through the Engine's own API. A talk that is dropped, or that fails, ends
@@ -34,7 +43,7 @@ export function talk(
   let socket: Socket | undefined
   let over = false
   let ending = false
-  let aside = Buffer.alloc(0)
+  const aside = new Tail(MOST_ASIDE)
   const waiting: Buffer[] = []
   let settle!: { resolve(code: number | null): void; reject(error: Error): void }
   const closed = new Promise<number | null>((resolve, reject) => {
@@ -65,13 +74,14 @@ export function talk(
     if (failure === undefined) settle.resolve(null)
     else settle.reject(failure)
     // The container may have gone, and its program with it.
-    endProgram().catch(() => {})
+    const again = () => void endProgram().catch(() => {})
+    again()
+    // Docker was slow, and may start it yet.
+    if (socket === undefined) setTimeout(again, 25_000).unref()
   }
   const take = frames({
     line: (bytes) => lines.take(bytes),
-    aside: (bytes) => {
-      aside = Buffer.concat([aside, bytes]).subarray(-MOST_ASIDE)
-    },
+    aside: (bytes) => aside.take(bytes),
   })
   const data = (bytes: Buffer) => {
     if (over) return
@@ -91,12 +101,7 @@ export function talk(
       ...(options.cwd === undefined ? {} : { WorkingDir: options.cwd }),
       Env: [...env, mark],
     })
-    if (made === undefined)
-      throw new EngineError(
-        'EXEC_TARGET_NOT_FOUND',
-        'there is no such container',
-        'The room was removed, or never made.',
-      )
+    if (made === undefined) throw notRunning()
     const handed = await engine.hijack(`/exec/${made.Id}/start`, {
       Detach: false,
       Tty: false,
@@ -127,7 +132,9 @@ export function talk(
     for (const bytes of waiting.splice(0)) socket.write(bytes)
     if (ending) socket.end()
   }
-  start().catch((error: Error) => stop(error))
+  start().catch((error: Error) =>
+    stop(/is not running|no such container/i.test(error.message) ? notRunning() : error),
+  )
 
   return {
     write(line) {
@@ -143,7 +150,7 @@ export function talk(
       socket?.end()
     },
     drop: () => stop(),
-    aside: () => aside.toString('utf8'),
+    aside: () => aside.text(),
     held: () => lines.held,
   }
 }

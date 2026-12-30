@@ -95,7 +95,16 @@ export async function doorsNetwork(
         // Another opening made it meanwhile.
         if ((await engine.get(`/networks/${doors.name}`)) === undefined) throw error
       })
-  const address = async ({ container, port }: Neighbour) => {
+  const is = await engine.get<{
+    Internal: boolean
+    Options?: Record<string, string> | null
+  }>(`/networks/${doors.name}`)
+  const [option, value] = Object.entries(CLOSED.Options)[0]!
+  if (is?.Internal !== true || is.Options?.[option] !== value)
+    throw new Error(`the network ${doors.name} is not a closed one`)
+  // Always the same two, so that a room that is open finds them again after either was started afresh.
+  const fixed = (last: number) => doors.subnet.replace(/\.\d+\/\d+$/, `.${last}`)
+  const address = async ({ container, port }: Neighbour, ip: string) => {
     const its = async () => {
       const about = await engine.get<{
         NetworkSettings: { Networks: Record<string, { IPAddress?: string }> }
@@ -104,17 +113,20 @@ export async function doorsNetwork(
     }
     if (!(await its()))
       await engine
-        .post(`/networks/${doors.name}/connect`, { Container: container })
+        .post(`/networks/${doors.name}/connect`, {
+          Container: container,
+          EndpointConfig: { IPAMConfig: { IPv4Address: ip } },
+        })
         .catch((error: Error) => {
           if (!/already exists in network/.test(error.message)) throw error
         })
-    const ip = await its()
-    if (!ip) throw new Error(`${container} is not on the doors' network: is it running?`)
-    return `${ip}:${port}`
+    const now = await its()
+    if (!now) throw new Error(`${container} is not on the doors' network: is it running?`)
+    return `${now}:${port}`
   }
   return {
     network: doors.name,
-    model: await address(doors.model),
-    mirror: await address(doors.mirror),
+    model: await address(doors.model, fixed(250)),
+    mirror: await address(doors.mirror, fixed(251)),
   }
 }

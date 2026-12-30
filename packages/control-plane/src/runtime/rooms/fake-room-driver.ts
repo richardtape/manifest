@@ -117,6 +117,12 @@ export function createFakeRooms(program: Pretend = small): RoomDriver & {
     holds,
     async open(spec, orders) {
       const was = rooms.get(spec.id)
+      if (was !== undefined && was.spec.projectId !== spec.projectId)
+        throw new RoomError(
+          'ROOM_OF_ANOTHER',
+          'it is another project’s',
+          'Use another id.',
+        )
       const files = was?.files ?? {
         workspace: new Map(),
         job: new Map(),
@@ -170,7 +176,7 @@ export function createFakeRooms(program: Pretend = small): RoomDriver & {
     },
     door: (id, after, on) => rooms.get(id)?.lines.listen(after, on) ?? (() => {}),
     used: async (id) => holds.get(id) ?? 0,
-    free: async () => 100 * 1024 ** 3,
+    free: async () => ({ bytes: 100 * 1024 ** 3, files: 1_000_000 }),
     async lighten(id) {
       await rest(id)
       holds.delete(id)

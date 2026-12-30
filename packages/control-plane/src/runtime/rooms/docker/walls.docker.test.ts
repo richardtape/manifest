@@ -226,15 +226,16 @@ describeDocker('a room’s walls', () => {
       its.rooms.run('wall-a', [
         'sh',
         '-c',
-        'id -u; grep -E "^(CapEff|NoNewPrivs|Seccomp):" /proc/self/status | tr -s "\\t " " "; touch /x 2>/dev/null || echo root is read-only; ls /var/run/docker.sock 2>/dev/null || echo no socket',
+        'id -u; grep -E "^(CapBnd|CapEff|NoNewPrivs|Seccomp):" /proc/self/status | tr -s "\\t " " "; touch /x 2>/dev/null || echo root is read-only; ls /var/run/docker.sock 2>/dev/null || echo no socket',
       ]),
     )
-    expect(said.slice(0, 3)).toEqual([
+    expect(said.slice(0, 4)).toEqual([
       '1001',
       'CapEff: 0000000000000000',
+      'CapBnd: 0000000000000000',
       'NoNewPrivs: 1',
     ])
-    if (its.wall === 'container') expect(said[3]).toBe('Seccomp: 2')
+    if (its.wall === 'container') expect(said[4]).toBe('Seccomp: 2')
     expect(said.slice(-2)).toEqual(['root is read-only', 'no socket'])
   })
   it('holds the key nowhere but in the door’s memory, though the same search finds words that are there', async () => {

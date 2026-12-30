@@ -8,7 +8,7 @@ const MB = 1024 * 1024
 type Host = Record<string, unknown>
 const three = (wall: 'container' | 'gvisor') => ({
   agent: agentOf(spec, at, wall),
-  door: doorOf(spec, at, wall, { image: 'door', outside }),
+  door: doorOf(spec, at, wall, { image: 'door', outside, missing: 3 }),
   database: databaseOf(spec, at, wall, { image: 'mongo' }),
 })
 const host = (one: { body: Record<string, unknown> }) => one.body['HostConfig'] as Host
@@ -39,12 +39,15 @@ describe('what Docker is asked for', () => {
         expect(host(one)).not.toHaveProperty(never)
       for (const { Type } of (host(one)['Mounts'] ?? []) as { Type: string }[])
         expect(Type).toBe('volume')
-      expect(one.body['Labels']).toEqual({
+      expect(one.body['Labels']).toMatchObject({
         'manifest.room': 'r1',
         'manifest.room.project': 'p1',
       })
     },
   )
+  it('has a user of ours in the agent’s, whatever its image says', () => {
+    expect(three('container').agent.body['User']).toBe('1001:1001')
+  })
   it('holds each to its limits', () => {
     const { agent, door, database } = three('container')
     expect(host(agent)).toMatchObject({

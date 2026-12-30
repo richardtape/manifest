@@ -73,11 +73,22 @@ export function roomContract(
       await expect(rooms.put(id, 'job', [file('x', 'x')])).rejects.toMatchObject({
         code: 'ROOM_NOT_RUNNING',
       })
-      await expect(rooms.run(id, ['cat', '/job/brief.md']).closed).rejects.toThrow()
+      await expect(rooms.run(id, ['cat', '/job/brief.md']).closed).rejects.toMatchObject({
+        code: 'ROOM_NOT_RUNNING',
+      })
       expect(await rooms.open(spec, ORDERS)).toBe('as-it-was')
       expect(await read(rooms, id, '/workspace/a/b.txt')).toBe('one')
       expect(await read(rooms, id, '/job/brief.md')).toBe('the job')
       expect(await read(rooms, id, '/home/agent/.settings')).toBeNull()
+    })
+    it('is refused to another project, which changes nothing of it', async () => {
+      await expect(
+        rooms.open({ ...spec, projectId: 'p2' }, ORDERS),
+      ).rejects.toMatchObject({
+        code: 'ROOM_OF_ANOTHER',
+      })
+      expect(await rooms.state(id)).toBe('running')
+      expect(await read(rooms, id, '/workspace/a/b.txt')).toBe('one')
     })
     it('goes, with all it kept', async () => {
       await rooms.remove(id)

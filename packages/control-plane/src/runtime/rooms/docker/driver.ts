@@ -65,6 +65,8 @@ export async function createDockerRooms(
   const alone = createKeyedMutex()
   const said = new Map<string, DoorLines>()
   const reaches = new Map<string, Socket>()
+  /** The names a room had used up, for as long as it has no door that says so. */
+  const counted = new Map<string, number>()
 
   const linesOf = (id: string) => {
     if (!said.has(id)) said.set(id, new DoorLines())
@@ -101,6 +103,10 @@ export async function createDockerRooms(
   async function halt(id: string, its: Pieces) {
     reaches.get(id)?.destroy()
     reaches.delete(id)
+    // The door first: with it the key is gone, whatever else takes its time.
+    const door = partOf(its, id, 'door')
+    if (door?.State === 'running')
+      await engine.post(`/containers/${containerOf(id, 'door')}/stop?t=2`)
     const database = containerOf(id, 'database')
     if (partOf(its, id, 'database')?.State === 'running')
       // It takes its own container with it, so how that command ends tells nothing.
@@ -112,18 +118,23 @@ export async function createDockerRooms(
       ]).catch(() => {})
     await Promise.all(
       its.containers
+        .filter((one) => one !== door)
         .filter(({ State }) => State === 'running' || State === 'paused')
         .map(({ Names }) => engine.post(`/containers/${Names[0]!.slice(1)}/stop?t=5`)),
     )
   }
-  async function without(its: Pieces, volumes: boolean) {
+  /** `kept`: its volumes stay, and its door, whose log says how many names the room has used up. */
+  async function without(its: Pieces, kept: { id: string } | null) {
+    const stays = kept === null ? null : `/${containerOf(kept.id, 'door')}`
     await Promise.all(
-      its.containers.map(({ Names }) =>
-        engine.del(`/containers/${Names[0]!.slice(1)}?force=true&v=true`),
-      ),
+      its.containers
+        .filter(({ Names }) => stays === null || !Names.includes(stays))
+        .map(({ Names }) =>
+          engine.del(`/containers/${Names[0]!.slice(1)}?force=true&v=true`),
+        ),
     )
     for (const { Name } of its.networks) await engine.del(`/networks/${Name}`)
-    if (volumes)
+    if (kept === null)
       for (const { Name } of its.volumes) await engine.del(`/volumes/${Name}?force=true`)
   }
 
@@ -136,32 +147,27 @@ export async function createDockerRooms(
       'It must be on this machine: nothing is fetched as a room opens.',
     )
   }
-  async function makeDoor(
-    spec: RoomSpec,
-    at: Addresses,
-    orders: DoorOrders,
-    missing: number,
-  ) {
+  /** In place of the last one, and it goes on counting names from there. */
+  async function makeDoor(spec: RoomSpec, at: Addresses, orders: DoorOrders) {
     const outside = await doorsNetwork(engine, doors)
     const door = containerOf(spec.id, 'door')
+    reaches.get(spec.id)?.destroy()
+    // Stopped before it is read, or it would let more names out after.
+    await engine.post(`/containers/${door}/stop?t=2`)
+    const missing = Math.max(await missingSoFar(engine, door), counted.get(spec.id) ?? 0)
+    counted.set(spec.id, missing)
     await engine.del(`/containers/${door}?force=true&v=true`)
-    await make(doorOf(spec, at, wall, { image: images.door, outside }))
+    await make(doorOf(spec, at, wall, { image: images.door, outside, missing }))
+    // From here its own container has the count.
+    counted.delete(spec.id)
     await engine.post(`/networks/${networkOf(spec.id)}/connect`, {
       Container: door,
       EndpointConfig: { IPAMConfig: { IPv4Address: at.door } },
     })
     const { key, agentModel, appModels } = orders
     const lines = linesOf(spec.id)
-    reaches.get(spec.id)?.destroy()
-    reaches.set(
-      spec.id,
-      await startDoor(
-        engine,
-        door,
-        { key, agentModel, appModels, missingSoFar: missing },
-        (line) => lines.say(line),
-      ),
-    )
+    const given = { key, agentModel, appModels, missingSoFar: missing }
+    reaches.set(spec.id, await startDoor(engine, door, given, (line) => lines.say(line)))
   }
   async function databaseAnswers(id: string) {
     const ask = ['mongosh', '--quiet', '--eval', 'db.runCommand({ping:1}).ok']
@@ -184,24 +190,24 @@ export async function createDockerRooms(
       : { agent: `${base}.2`, door: `${base}.3`, database: `${base}.4` }
   }
 
-  async function open(spec: RoomSpec, orders: DoorOrders): Promise<'new' | 'as-it-was'> {
-    let its = await pieces(spec.id)
-    let state = stateOf(its, spec.id)
-    if (its.volumes.some(({ Labels }) => Labels?.[PROJECT] !== spec.projectId))
-      throw new Error('a room of this id is another project’s')
-    if (state === 'part') {
-      await without(its, true)
-      its = await pieces(spec.id)
-      state = 'gone'
-    }
-    const missing = await missingSoFar(engine, containerOf(spec.id, 'door'))
-    const at = addressesOf(its)
+  const anothers = (its: Pieces, { projectId }: RoomSpec) =>
+    [...its.containers, ...its.volumes, ...its.networks].some(
+      ({ Labels }) => Labels?.[PROJECT] !== projectId,
+    )
+
+  async function open(
+    spec: RoomSpec,
+    orders: DoorOrders,
+    was: Pieces,
+  ): Promise<'new' | 'as-it-was'> {
+    const state = stateOf(was, spec.id)
+    const at = addressesOf(was)
     if (state === 'running' && at !== undefined) {
-      await makeDoor(spec, at, orders, missing)
+      await makeDoor(spec, at, orders)
       return 'as-it-was'
     }
-    await halt(spec.id, its)
-    await without(its, false)
+    if (state !== 'part') await halt(spec.id, was)
+    await without(was, state === 'part' ? null : spec)
     for (const kept of VOLUMES)
       await engine.post('/volumes/create', {
         Name: volumeOf(spec.id, kept),
@@ -210,13 +216,15 @@ export async function createDockerRooms(
     const addresses = await makeNetwork(engine, spec)
     await make(agentOf(spec, addresses, wall))
     await make(databaseOf(spec, addresses, wall, { image: images.database }))
-    await Promise.all([
+    // Every one to its end: whoever clears up after a failure must find nothing still at work.
+    const ended = await Promise.allSettled([
       engine.post(`/containers/${containerOf(spec.id, 'agent')}/start`),
       engine
         .post(`/containers/${containerOf(spec.id, 'database')}/start`)
         .then(() => databaseAnswers(spec.id)),
-      makeDoor(spec, addresses, orders, missing),
+      makeDoor(spec, addresses, orders),
     ])
+    for (const one of ended) if (one.status === 'rejected') throw one.reason
     if (state === 'stopped') return 'as-it-was'
     await engine.post('/volumes/create', {
       Name: wholeOf(spec.id),
@@ -236,6 +244,9 @@ export async function createDockerRooms(
       plain(hint) || 'Docker’s own words. `make doctor` checks it.',
     )
   }
+  const thrown = (error: unknown) => {
+    throw fault(error)
+  }
   const agent = (id: string) => containerOf(known(id), 'agent')
   async function mustRun(id: string) {
     if (stateOf(await pieces(known(id)), id) !== 'running')
@@ -250,15 +261,26 @@ export async function createDockerRooms(
     wall,
     open: (spec, orders) =>
       alone(known(spec.id), async () => {
+        const was = await pieces(spec.id).catch(thrown)
+        // Before anything is touched, and outside what clears up: it is somebody else's.
+        if (anothers(was, spec))
+          throw new RoomError(
+            'ROOM_OF_ANOTHER',
+            'a room of this id is another project’s',
+            'Each piece of work has a room of its own.',
+          )
         try {
-          return await open(spec, orders)
+          return await open(spec, orders, was)
         } catch (error) {
-          // What it kept stays, when it was whole once. The rest goes, or the next look finds it.
-          const its = await pieces(spec.id).catch(() => null)
-          if (its !== null) {
-            const whole = stateOf(its, spec.id) !== 'part'
-            await halt(spec.id, its).catch(() => {})
-            await without(its, !whole).catch(() => {})
+          // One that ran goes on running, without a door: only that was being made again.
+          if (stateOf(was, spec.id) !== 'running') {
+            // What it kept stays, when it was whole once. The rest goes, or the next look finds it.
+            const its = await pieces(spec.id).catch(() => null)
+            if (its !== null) {
+              const whole = stateOf(its, spec.id) !== 'part'
+              await halt(spec.id, its).catch(() => {})
+              await without(its, whole ? spec : null).catch(() => {})
+            }
           }
           throw fault(error, orders.key)
         }
@@ -267,21 +289,37 @@ export async function createDockerRooms(
       alone(known(id), async () => {
         await mustRun(id)
         const door = reaches.get(id)
-        if (door === undefined || door.destroyed)
-          throw new RoomError(
+        const far = () =>
+          new RoomError(
             'ROOM_NOT_RUNNING',
             'this room’s door is out of reach',
             'Open it again.',
           )
-        door.write(`${JSON.stringify({ appModels })}\n`)
+        if (door === undefined || door.destroyed) throw far()
+        const wanted = JSON.stringify(appModels)
+        await new Promise<void>((resolve, reject) => {
+          const late = setTimeout(() => {
+            stop()
+            reject(far())
+          }, 5_000)
+          // Only what it says from now on.
+          const stop = linesOf(id).listen(Number.MAX_SAFE_INTEGER, ({ line }) => {
+            if (line['event'] !== 'app models') return
+            if (JSON.stringify(line['appModels']) !== wanted) return
+            clearTimeout(late)
+            stop()
+            resolve()
+          })
+          door.write(`${JSON.stringify({ appModels })}\n`)
+        })
       }),
     state: async (id) => stateOf(await pieces(known(id)), id),
     async put(id, where, files) {
       await mustRun(id)
-      if (files.length > 0) await putFiles(engine, agent(id), where, files)
+      if (files.length > 0) await putFiles(engine, agent(id), where, files).catch(thrown)
     },
     run: (id, command) => talk(engine, agent(id), command, { cwd: '/workspace' }),
-    door: (id, after, on) => linesOf(known(id)).listen(after, on),
+    door: (id, after, on) => said.get(known(id))?.listen(after, on) ?? (() => {}),
     used: (id) => usedBy(engine, known(id)),
     free: () => freeFor(engine, images.door),
     lighten: (id) =>
@@ -296,16 +334,17 @@ export async function createDockerRooms(
         for (const kept of ['db', 'dbconf'] as const)
           await engine.del(`/volumes/${volumeOf(id, kept)}?force=true`)
         await withoutPackages(engine, images.door, { id, projectId })
-      }),
-    rest: (id) => alone(known(id), async () => halt(id, await pieces(id))),
+      }).catch(thrown),
+    rest: (id) => alone(known(id), async () => halt(id, await pieces(id))).catch(thrown),
     remove: (id) =>
       alone(known(id), async () => {
         const its = await pieces(id)
         reaches.get(id)?.destroy()
         reaches.delete(id)
-        await without(its, true)
+        await without(its, null)
         said.delete(id)
-      }),
+        counted.delete(id)
+      }).catch(thrown),
     async all() {
       const its = await pieces()
       const every = [...its.containers, ...its.volumes, ...its.networks]

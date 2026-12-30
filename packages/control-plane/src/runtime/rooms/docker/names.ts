@@ -4,6 +4,9 @@ import type { RoomSpec } from '../room-driver.js'
 export const ROOM = 'manifest.room'
 export const PROJECT = 'manifest.room.project'
 
+/** On a door: how many names its room had used up when it was made. */
+export const MISSING = 'manifest.room.missing'
+
 export type Part = 'agent' | 'door' | 'database'
 export const VOLUMES = ['work', 'sessions', 'job', 'db', 'dbconf'] as const
 export type Kept = (typeof VOLUMES)[number]

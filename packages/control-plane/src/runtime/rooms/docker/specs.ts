@@ -2,6 +2,7 @@ import type { RoomSpec, RoomWall } from '../room-driver.js'
 import {
   containerOf,
   labelsOf,
+  MISSING,
   networkOf,
   volumeOf,
   type Kept,
@@ -92,7 +93,7 @@ export const agentOf = (spec: RoomSpec, at: Addresses, wall: RoomWall) =>
     spec,
     'agent',
     wall,
-    { Image: spec.image, ...inRoom(spec.id, at.agent) },
+    { Image: spec.image, User: `${AGENT}:${AGENT}`, ...inRoom(spec.id, at.agent) },
     {
       NetworkMode: networkOf(spec.id),
       ExtraHosts: [`door:${at.door}`, `mongo:${at.database}`],
@@ -111,7 +112,7 @@ export const doorOf = (
   spec: RoomSpec,
   at: Addresses,
   wall: RoomWall,
-  { image, outside }: { image: string; outside: Outside },
+  { image, outside, missing }: { image: string; outside: Outside; missing: number },
 ) =>
   container(
     spec,
@@ -119,6 +120,7 @@ export const doorOf = (
     wall,
     {
       Image: image,
+      Labels: { ...labelsOf(spec), [MISSING]: String(missing) },
       Env: [
         `LISTEN=${at.door}`,
         `MODEL_AT=${outside.model}`,
@@ -127,7 +129,8 @@ export const doorOf = (
       OpenStdin: true,
       StdinOnce: false,
     },
-    { NetworkMode: outside.network },
+    // It is on two networks, and is a way between them for nobody.
+    { NetworkMode: outside.network, Sysctls: { 'net.ipv4.ip_forward': '0' } },
   )
 
 /** Empty but for what the app that is tried puts there, and reached from its own room alone. */

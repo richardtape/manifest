@@ -666,7 +666,7 @@ test('real names whose caller hung up do not use up the twenty', async () => {
   await cut
   await new Promise((ok) => setTimeout(ok, 900))
   assert.equal((await fetch(`http://127.0.0.1:${door.ports.mirror}/known`)).status, 200)
-  assert.ok(!logged.some((r) => r.event === 'missing'))
+  assert.equal(logged.filter((r) => r.event === 'missing').at(-1).missing, 0)
 })
 test('a name that failed and is then found gives its place back, and our side can begin the count again', async () => {
   const get = async (n) =>
@@ -737,4 +737,15 @@ test('no other server is asked for a stored answer', async () => {
     ])
       assert.equal(status(await line(p, m, u)), 403)
   nothingCame()
+})
+
+test('a name is counted before it goes out: a door that ends then has said so', async () => {
+  const asked = Array.from({ length: 5 }, (_, i) =>
+    fetch(`http://127.0.0.1:${door.ports.mirror}/slow-count-${i}`),
+  )
+  for (let i = 0; i < 100 && mirror.seen.length === 0; i++)
+    await new Promise((ok) => setTimeout(ok, 5))
+  assert.ok(logged.some((r) => r.event === 'missing' && r.missing >= 1))
+  await Promise.all(asked)
+  assert.equal(logged.filter((r) => r.event === 'missing').at(-1).missing, 0)
 })

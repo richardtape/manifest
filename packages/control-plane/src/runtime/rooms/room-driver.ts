@@ -14,7 +14,7 @@ export interface RoomDriver {
    * goes on when it is open already, and the door takes these orders. Two at once are one room.
    */
   open(spec: RoomSpec, orders: DoorOrders): Promise<'new' | 'as-it-was'>
-  /** The models that the app being tried may ask, from now on. */
+  /** The models that the app being tried may ask: when this answers, the door holds to it. */
   order(id: string, change: { appModels: string[] }): Promise<void>
   state(id: string): Promise<RoomState>
   /** Writes files, over what is there. A path is within `where`, and one that leads out of it is refused. */
@@ -25,9 +25,15 @@ export interface RoomDriver {
   door(id: string, after: number, on: (line: DoorLine) => void): () => void
   /** What its files, conversations and database hold. */
   used(id: string): Promise<number>
-  /** What is free where rooms keep theirs, which need not be this machine's own disk. */
-  free(): Promise<number>
-  /** Empties what can be made again, the database and the installed packages, for a room that holds too much. */
+  /**
+   * What is free where rooms keep theirs, which need not be this machine's own disk. LOOK AT IT WHILE ROOMS RUN: a file that
+   * was deleted and is still written to is in no count of `used`, and only stopping the room gives its space back.
+   */
+  free(): Promise<{ bytes: number; files: number }>
+  /**
+   * Stops a room that holds too much, and empties what can be made again: the database and the installed packages. It may
+   * not be enough, so look at `used` again.
+   */
   lighten(id: string): Promise<void>
   /** Stops it and keeps it, the database in its own way first. The door forgets its key. Well when it does not run. */
   rest(id: string): Promise<void>
@@ -86,6 +92,7 @@ export type RoomErrorCode =
   | 'ROOM_IMAGE_MISSING'
   | 'ROOM_WALL_TOO_WEAK'
   | 'ROOM_PATH_REFUSED'
+  | 'ROOM_OF_ANOTHER'
   | 'ROOM_ENGINE'
 
 export class RoomError extends Error {

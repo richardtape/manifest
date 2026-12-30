@@ -224,3 +224,18 @@ test('numbers that are not numbers are left out', async () => {
   })
   assert.equal(r.tokens, undefined)
 })
+
+test('an answer with numbers in place of words has its tokens, though it is large', async () => {
+  const large = {
+    data: [{ embedding: Array.from({ length: 200000 }, () => 0.1234567) }],
+    usage: { prompt_tokens: 9 },
+  }
+  const r = await heard(
+    (res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(large))
+    },
+    { stream: false },
+  )
+  assert.deepEqual(r.tokens, { in: 9, out: 0, cached: 0 })
+})

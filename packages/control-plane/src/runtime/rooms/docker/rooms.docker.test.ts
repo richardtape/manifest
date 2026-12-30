@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { describeDocker } from '../../docker/docker-tier.js'
 import { KEY, linesOf, ORDERS, read, roomContract } from '../contract.js'
 import type { DoorLine, RoomSpec } from '../room-driver.js'
+import { putFiles } from './files.js'
 import { containerOf } from './names.js'
 import { docker, leftOf, roomsForTests, type RoomsForTests } from './testing.js'
 
@@ -162,16 +163,62 @@ describeDocker('rooms in Docker', () => {
   it('knows what it holds, and can be made lighter', async () => {
     await sh(
       'one',
-      'mkdir -p node_modules/a && dd if=/dev/zero of=node_modules/a/big bs=1M count=80 2>/dev/null',
+      'mkdir -p node_modules/a && dd if=/dev/zero of=node_modules/a/big bs=1M count=80 2>/dev/null; chmod 500 node_modules/a',
     )
     const heavy = await its.rooms.used('one')
     expect(heavy).toBeGreaterThan(80 * 1024 * 1024)
-    expect(await its.rooms.free()).toBeGreaterThan(1024 ** 3)
+    expect((await its.rooms.free()).bytes).toBeGreaterThan(1024 ** 3)
+    expect((await its.rooms.free()).files).toBeGreaterThan(1_000)
     await its.rooms.lighten('one')
     expect(await its.rooms.state('one')).toBe('stopped')
     expect(await its.rooms.open(spec('one'), ORDERS)).toBe('as-it-was')
     expect(await its.rooms.used('one')).toBeLessThan(heavy - 80 * 1024 * 1024)
     expect(await read(its.rooms, 'one', '/workspace/kept.txt')).toBe('kept')
     expect(await mongo('one', 'db.a.countDocuments()')).toBe('0')
+  })
+  it('gives up on files that a room will not take, and says so', async () => {
+    const one = its.rooms.run('one', [
+      ...['sh', '-c', 'echo on; while true; do pkill -STOP tar; sleep 0.01; done'],
+    ])
+    await one.lines[Symbol.asyncIterator]().next()
+    const large = [{ path: 'large.bin', bytes: Buffer.alloc(20 * 1024 * 1024) }]
+    const container = containerOf('one', 'agent')
+    await expect(
+      putFiles(its.engine, container, 'workspace', large, 3_000),
+    ).rejects.toThrow('in time')
+    one.drop()
+    await sh('one', 'pkill -KILL tar')
+  })
+  it('keeps the count of names through a failed waking, and through a door that ended by itself', async () => {
+    const ask = `node -e "fetch('http://door:4102/not-there-either').then(r=>console.log(r.status))"`
+    await docker(['stop', '-t', '0', its.doors.mirror.container])
+    await sh('one', ask)
+    await docker(['start', its.doors.mirror.container])
+    await its.rooms.rest('one')
+    const none = { ...spec('one'), image: 'manifest-no-such-image:local' }
+    await expect(its.rooms.open(none, ORDERS)).rejects.toThrow()
+    await its.rooms.open(spec('one'), ORDERS)
+    expect(await docker(['logs', containerOf('one', 'door')])).toMatch(
+      /"event":"listening","missing":2/,
+    )
+  })
+  it('leaves an agent at work alone when only its door could not be made again', async () => {
+    await docker(['stop', '-t', '0', its.doors.model.container])
+    const one = its.rooms.run('one', ['sh', '-c', 'echo on; exec sleep 300'])
+    await one.lines[Symbol.asyncIterator]().next()
+    await docker([
+      'network',
+      'disconnect',
+      '-f',
+      its.doors.name,
+      its.doors.model.container,
+    ])
+    await expect(its.rooms.open(spec('one'), ORDERS)).rejects.toMatchObject({
+      code: 'ROOM_ENGINE',
+    })
+    expect((await sh('one', "pgrep -xf 'sleep 300' | wc -l")).lines[0]?.trim()).toBe('1')
+    await docker(['start', its.doors.model.container])
+    expect(await its.rooms.open(spec('one'), ORDERS)).toBe('as-it-was')
+    one.drop()
   })
 })
