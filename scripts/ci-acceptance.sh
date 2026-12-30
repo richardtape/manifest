@@ -400,7 +400,8 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # 4580 -> 5001 and 268 -> 284 (2026-12-30, the agent rooms plan's steps 1 and 2, on `agent-rooms`): the door (`packages/door`), rooms,
 # the keeper and its rows, the API and its two sockets (`api/rooms.test.ts`, `api/room-sockets.test.ts`, nine rows and nine actors
 # each in the authorization table), and the mock's. RUN: 3821 in the unit tier, 1180 in the other two.
-EXPECT_TESTS=5001
+# 5001 -> 5003 (the same day): `packages/mock`, `validate.test.ts` +2 (base64 of any length). RUN: the packages tier.
+EXPECT_TESTS=5003
 EXPECT_FILES=284
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.

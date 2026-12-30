@@ -92,3 +92,51 @@ describe('manifest-mock serves the published contract', () => {
     expect(() => check('NotASchema', {})).toThrow('the document has no schema NotASchema')
   })
 })
+
+describe('base64, which the document writes as a pattern', () => {
+  const files = (base64: string) => ({
+    where: 'workspace',
+    files: [{ path: 'a', base64 }],
+  })
+
+  it('takes a file as large as a request may carry, on which that pattern overflows the stack', async () => {
+    const validate = await createValidator()
+    const large = Buffer.alloc(12_000_000, 7).toString('base64')
+    expect(validate('PutRoomFilesRequest', files(large))).toEqual({
+      ok: true,
+      errors: '',
+    })
+    expect(validate('PutRoomFilesRequest', files(`${large.slice(0, -1)}!`)).ok).toBe(
+      false,
+    )
+  })
+
+  it('says of every short one what the pattern says', async () => {
+    const validate = await createValidator()
+    const document = JSON.parse(
+      await readFile(new URL('../../contract/openapi.json', import.meta.url), 'utf8'),
+    )
+    const { pattern } =
+      document.components.schemas.PutRoomFilesRequest.properties.files.items.properties
+        .base64
+    const its = new RegExp(pattern, 'u')
+    let all = ['']
+    const said = new Set<boolean>()
+    for (let length = 0; length <= 8; length++) {
+      for (const one of all) {
+        const right = its.test(one)
+        said.add(right)
+        expect([one, validate('PutRoomFilesRequest', files(one)).ok]).toEqual([
+          one,
+          right,
+        ])
+      }
+      all = all.flatMap((one) => [
+        `${one}a`,
+        `${one}=`,
+        ...(length < 4 ? [`${one}-`] : []),
+      ])
+    }
+    expect(said.size).toBe(2)
+  })
+})

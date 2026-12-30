@@ -85,6 +85,11 @@ describe('the mock’s rooms', () => {
     for (const path of ['../b', '/b', 'a//b', 'a/'])
       expect((await put(path)).code, path).toBe('ROOM_PATH_REFUSED')
 
+    // About as large as a request to the platform may be.
+    const large = Buffer.alloc(11_900_000, 7).toString('base64')
+    const whole = { where: 'workspace', files: [{ path: 'large', base64: large }] }
+    expect((await ask('PUT', `${at}/files`, whole)).body).toEqual({ written: 1 })
+
     const talk = connect(`${at}/run`)
     talk.send({ command: ['agent'] })
     talk.send({ line: 'hello' })

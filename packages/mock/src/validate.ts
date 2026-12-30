@@ -55,15 +55,38 @@ export interface Validation {
 
 export type Validate = (schemaName: string, value: unknown) => Validation
 
+/** What zod's published pattern for base64 says, in one pass: no group is repeated, so no length overflows the stack. */
+function isBase64(value: string): boolean {
+  if (value.length % 4 !== 0) return false
+  const end = value.search(/[^0-9a-zA-Z+/]/)
+  return end === -1 || (end >= value.length - 2 && /^==?$/.test(value.slice(end)))
+}
+
+/**
+ * The document's `format: base64` comes with a `pattern` that repeats a group for every four characters, and V8 throws
+ * `RangeError` on about 5 MB of them (2026-12-30): `putRoomFiles` answered 500 here to files the platform takes, since
+ * the platform asks zod and never this pattern. So the format is asserted by `isBase64`, and the pattern left out.
+ */
+const withoutBase64Patterns = (_key: string, value: unknown): unknown => {
+  if (typeof value !== 'object' || value === null) return value
+  if (!('format' in value && value.format === 'base64' && 'pattern' in value))
+    return value
+  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'pattern'))
+}
+
 const DOCUMENT = new URL('../../contract/openapi.json', import.meta.url)
 
 export async function createValidator(): Promise<Validate> {
-  const document = JSON.parse(await readFile(DOCUMENT, 'utf8')) as object
+  const document = JSON.parse(
+    await readFile(DOCUMENT, 'utf8'),
+    withoutBase64Patterns,
+  ) as object
   const ajv = new Ajv2020({ strict: false, allErrors: true })
   // The document's `format: uuid`, `date-time` and `uri` are assertions Ajv v8 implements
   // none of on its own — it ignores an unknown format silently, which is a validator that
   // says yes to a fixture the platform would refuse (P5c Task 1, M9/F4).
   addFormats(ajv)
+  ajv.addFormat('base64', isBase64)
   ajv.addSchema(document, 'manifest')
 
   return (schemaName, value) => {
