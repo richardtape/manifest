@@ -241,8 +241,10 @@ export async function createDockerRooms(
     if (error instanceof RoomError) return error
     const { message, hint, code } = error as Partial<EngineError>
     const plain = (text = '') => (key ? text.replaceAll(key, '[key]') : text)
+    if (code === 'ROOM_IMAGE_MISSING')
+      return new RoomError('ROOM_IMAGE_MISSING', plain(message), plain(hint))
     return new RoomError(
-      code === 'ROOM_IMAGE_MISSING' ? 'ROOM_IMAGE_MISSING' : 'ROOM_ENGINE',
+      'ROOM_ENGINE',
       plain(message),
       plain(hint) || 'Docker’s own words. `make doctor` checks it.',
     )

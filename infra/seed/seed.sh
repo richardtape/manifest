@@ -43,6 +43,9 @@ echo "4a/6 building the load generator (vegeta, from its checksummed release)"
 # rebuild is offline. It exits non-zero rather than warning: no generator, no load rehearsal.
 bash infra/seed/build-vegeta.sh
 
+echo "4a/6 building the door of an agent's room"
+bash infra/seed/build-door.sh
+
 # BEFORE THE WARMING BELOW, whose lockfiles may name one: any package that comes from an approved GitHub
 # repository and not from npm (infra/verdaccio/from-github.json), each checked against the hash written
 # down for it. One the mirror holds already is not downloaded. It stops the seed when it fails: npm would

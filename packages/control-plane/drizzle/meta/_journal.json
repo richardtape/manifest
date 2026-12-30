@@ -414,6 +414,13 @@
       "when": 1798600528279,
       "tag": "0058_agent_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798613941778,
+      "tag": "0059_agent_room_events",
+      "breakpoints": true
     }
   ]
 }

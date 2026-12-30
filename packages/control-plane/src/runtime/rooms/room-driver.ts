@@ -85,6 +85,8 @@ export interface Talk {
   aside(): string
   /** How many bytes wait unread. */
   held(): number
+  /** How many bytes of input the program has not taken. Look at it as you write: nothing else holds you back. */
+  unsent(): number
 }
 
 export type RoomErrorCode =
@@ -94,6 +96,8 @@ export type RoomErrorCode =
   | 'ROOM_PATH_REFUSED'
   | 'ROOM_OF_ANOTHER'
   | 'ROOM_ENGINE'
+  | 'ROOMS_NOT_OFFERED'
+  | 'ROOM_IMAGE_NOT_ALLOWED'
 
 export class RoomError extends Error {
   constructor(

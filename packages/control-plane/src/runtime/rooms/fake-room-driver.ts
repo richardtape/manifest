@@ -83,7 +83,7 @@ function pretendTalk(
   void begin({ say: out.push, heard: into.all, exit: over })
   return {
     ...{ write: into.push, end: into.end, lines: out.all, closed },
-    ...{ drop: () => over(null), aside: () => '', held: () => 0 },
+    ...{ drop: () => over(null), aside: () => '', held: () => 0, unsent: () => 0 },
   }
 }
 
@@ -165,6 +165,7 @@ export function createFakeRooms(program: Pretend = small): RoomDriver & {
           drop: nothing,
           aside: () => '',
           held: () => 0,
+          unsent: () => 0,
         }
       }
       const one: Talk = pretendTalk(

@@ -332,6 +332,18 @@ export const EXAMPLE_DETAILS: { readonly [T in EventType]: Record<string, unknow
     userId: UUID,
     tokenId: OTHER_UUID,
   },
+  'agent_room.opened': {
+    ...{ roomId: OTHER_UUID, state: 'new', image: 'agent' },
+    ...{ via: 'token', userId: UUID, tokenId: OTHER_UUID },
+  },
+  'agent_room.stopped': {
+    ...{ roomId: OTHER_UUID, reason: 'idle' },
+    ...{ via: 'session', userId: UUID, tokenId: null },
+  },
+  'agent_room.removed': {
+    ...{ roomId: OTHER_UUID, reason: 'asked' },
+    ...{ via: 'token', userId: UUID, tokenId: OTHER_UUID },
+  },
   'agent_session.narrowed': {
     sessionId: OTHER_UUID,
     withdrawn: ['default-chat', 'default-chat-reasoning', 'default-embed'],

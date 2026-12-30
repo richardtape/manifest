@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 . scripts/lib/check.sh
 . infra/lib/common.sh
 . scripts/lib/gateway.sh
+. scripts/lib/rooms.sh
 
 echo "manifest doctor — $(date)"
 echo
@@ -589,6 +590,9 @@ check_warn "the vulnerability database is fresh"  scanner_db_age
 check_warn "the UBC AI Gateway key is not near its expiry"  gateway_key_expiry
 # AND THE MODEL ITSELF ANSWERS — a key with months left does not say so (scripts/lib/gateway.sh).
 check_warn "the capable model answers at the UBC AI Gateway"  capable_model_answers
+
+# A WARNING: the platform serves its apps without rooms, and a machine that wants none has chosen nothing (scripts/lib/rooms.sh).
+check_warn "agents' rooms can open"  rooms_can_open
 
 # NOT just "the file is there". `make seed` and the Makefile's `.env` target both
 # copy .env.example ONLY when .env is absent — an existing developer's .env never

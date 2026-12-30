@@ -61,6 +61,7 @@ const MemberRole = z.enum(memberRole.enumValues)
 const ActingToken = Uuid.nullable().describe(
   'The delegated token that acted (`listTokens`); null when the person acted in their own session.',
 )
+const RoomId = Uuid.describe('The room — `listAgentRooms` names it.')
 /**
  * WHO A QUESTION'S REQUEST NAMED (FE-5) — `db/schema.ts`'s `NamedPersonColumn`, held equal to it by
  * `tokens/pending.test.ts`. By name only when they are already a member of the project, so a question
@@ -1167,6 +1168,66 @@ export const EVENT_DETAIL_SCHEMAS = {
     })
     .describe(
       'An agent session ended: its key was revoked at the gateway, and `reason` says why.',
+    ),
+  /**
+   * The agent rooms plan, step 2. A room that nobody asked to end — idle, too large, its session over — is attributed, as
+   * `agent_session.ended`'s `models_withdrawn` is, to the person it works for: `via` `session`, no token.
+   */
+  'agent_room.opened': z
+    .strictObject({
+      roomId: RoomId,
+      state: z
+        .enum(['new', 'as-it-was'])
+        .describe(
+          '`new`: made, with nothing in it. `as-it-was`: woken with the files it had.',
+        ),
+      image: z
+        .string()
+        .describe('The name by which an administrator allowed the image it is made of.'),
+      via: Via,
+      userId: ActingUser,
+      tokenId: ActingToken,
+    })
+    .describe(
+      'A room began to run: the closed place where an agent works on this project’s app, for one person and one piece of work.',
+    ),
+  'agent_room.stopped': z
+    .strictObject({
+      roomId: RoomId,
+      reason: z
+        .enum([
+          'asked',
+          'idle',
+          'too-large',
+          'disk-full',
+          'restart',
+          'by-itself',
+          'credential-gone',
+        ])
+        .describe(
+          'Why: `asked` (`restAgentRoom`), nobody used it for 45 minutes, it held more than a room may, the platform’s disk was nearly full, the platform restarted, `by-itself` — it ran out of memory, or something outside the platform stopped it —, or `credential-gone` — its agent session ended or ran out.',
+        ),
+      via: Via,
+      userId: ActingUser,
+      tokenId: ActingToken,
+    })
+    .describe(
+      'A room was stopped. What ran in it ended, and its files are kept: `openAgentRoom` wakes it.',
+    ),
+  'agent_room.removed': z
+    .strictObject({
+      roomId: RoomId,
+      reason: z
+        .enum(['asked', 'kept-long-enough', 'project-ended', 'member-removed'])
+        .describe(
+          'Why: `asked` (`removeAgentRoom`), nobody opened it for as long as one is kept, its project was switched off, or the person it worked for was taken off the project.',
+        ),
+      via: Via,
+      userId: ActingUser,
+      tokenId: ActingToken,
+    })
+    .describe(
+      'A room was removed, with every file in it. Not published for a deleted project, whose last event is `project.deleted`.',
     ),
   /** The front-end enablement plan's Task 11 — an entity id is public in the SP's own metadata. */
   'sso.deregistered': z

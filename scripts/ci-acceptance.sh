@@ -408,7 +408,8 @@ EXPECT_FILES=268
 # 4.97+ cannot publish 80/443 on a loopback alias, so launchd carries them (infra/lib/common.sh). Measured: 24 checks.
 # EXPECT_DOCTOR 24 -> 26 (2026-12-21, out of plan, with Rich): the images the control plane runs are in the DAEMON (a
 # prune had taken the builder's, and every build failed), and the capable model answers at the gateway (a check_warn).
-EXPECT_DOCTOR=26
+# EXPECT_DOCTOR 26 -> 27 (2026-12-30, the agent rooms plan's step 2): whether an agent's room can open, a WARNING.
+EXPECT_DOCTOR=27
 # EXPECT_VERIFY 64 -> 66 (2026-10-03, the faculty-ready plan's sitting 5, Task 9): the IdP's session store is
 # ssp_store's own and cannot read the SP metadata; ssp_ro cannot read the session store.
 # EXPECT_VERIFY 66 -> 67 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): LiteLLM holds the gateway key

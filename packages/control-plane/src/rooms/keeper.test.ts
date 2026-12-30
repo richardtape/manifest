@@ -20,10 +20,12 @@ let store: RoomStore
 let keeper: Keeper
 let ends: string[]
 let said: string[]
+let opened: string[]
 const again = (atOnce = 2) =>
   createKeeper({
     ...{ driver, store, limits: { ...LIMITS, atOnce }, now: () => clock },
     log: (line) => said.push(line),
+    opened: (row, state) => opened.push(`${row.work} ${state}`),
     ended: (row, how, why: RoomEnd) => ends.push(`${row.work} ${how} ${why}`),
   })
 beforeEach(() => {
@@ -32,6 +34,7 @@ beforeEach(() => {
   store = memoryRooms()
   ends = []
   said = []
+  opened = []
   keeper = again()
 })
 const ask = (person: string, work = person, more: Partial<RoomAsk> = {}): RoomAsk => ({
@@ -100,6 +103,27 @@ describe('who has a room', () => {
     driver.free = free
     expect(await keeper.open(ask('ann'))).toMatchObject({ state: 'new' })
   })
+  it('tells of each room that begins to run, and not of one that runs already', async () => {
+    const id = await idOf(keeper.open(ask('ann')))
+    await keeper.open(ask('ann'))
+    await keeper.rest(id)
+    await keeper.open(ask('ann'))
+    expect(opened).toEqual(['ann new', 'ann as-it-was'])
+  })
+  it('counts one that is opened again as it stops: it has a place, and the next waits', async () => {
+    keeper = again(1)
+    const id = await idOf(keeper.open(ask('ann')))
+    const [, once] = await Promise.all([keeper.rest(id), keeper.open(ask('ann'))])
+    expect(once).toEqual({ id, state: 'as-it-was' })
+    expect(await keeper.open(ask('bob'))).toMatchObject({ state: 'waiting' })
+  })
+  it('makes one that is opened as it is removed anew, with a row', async () => {
+    const id = await idOf(keeper.open(ask('ann')))
+    const [, once] = await Promise.all([keeper.remove(id), keeper.open(ask('ann'))])
+    expect(once.state).toBe('new')
+    expect((await store.all()).map((row) => row.id)).toEqual([once.id])
+    expect((await driver.all()).map((room) => room.id)).toEqual([once.id])
+  })
   it('keeps the key in no row, no line of the log and no end', async () => {
     const id = await idOf(keeper.open(ask('ann')))
     await keeper.rest(id)
@@ -122,6 +146,20 @@ describe('when it stops', () => {
     expect(await driver.state(id)).toBe('stopped')
     expect(ends).toEqual(['ann stopped idle'])
     expect(await keeper.open(ask('ann'))).toEqual({ id, state: 'as-it-was' })
+  })
+  it('never while its door is asked, though nobody watches it, after it was woken too', async () => {
+    const id = await idOf(keeper.open(ask('ann')))
+    for (const again of [false, true]) {
+      if (again) {
+        await keeper.rest(id)
+        await keeper.open(ask('ann'))
+      }
+      clock += 44 * MINUTE
+      driver.say(id, { status: 200 })
+      clock += 44 * MINUTE
+      await keeper.look()
+      expect(await driver.state(id)).toBe('running')
+    }
   })
   it('stays open when it is opened as the look would stop it', async () => {
     const id = await idOf(keeper.open(ask('ann')))
@@ -161,6 +199,14 @@ describe('when it stops', () => {
       expect(ends).toEqual(['ann stopped disk-full', 'bob stopped disk-full'])
     },
   )
+  it('when it ended by itself, so that its place is given back', async () => {
+    keeper = again(1)
+    const id = await idOf(keeper.open(ask('ann')))
+    await driver.rest(id)
+    await keeper.look()
+    expect(ends).toEqual(['ann stopped by-itself'])
+    expect(await keeper.open(ask('bob'))).toMatchObject({ state: 'new' })
+  })
   it('one that will not stop keeps no other from its end, and is tried again', async () => {
     const ann = await idOf(keeper.open(ask('ann')))
     const bob = await idOf(keeper.open(ask('bob')))
@@ -173,17 +219,6 @@ describe('when it stops', () => {
     driver.rest = rest
     await keeper.look()
     expect(await driver.state(ann)).toBe('stopped')
-  })
-  it('with a session or a token that ended, and is kept', async () => {
-    const id = await idOf(keeper.open(ask('ann')))
-    await keeper.open(ask('bob'))
-    await keeper.endWhere(
-      ({ sessionId }) => sessionId === 's-ann',
-      'stopped',
-      'credential-gone',
-    )
-    expect(await driver.state(id)).toBe('stopped')
-    expect(ends).toEqual(['ann stopped credential-gone'])
   })
 })
 
@@ -233,14 +268,11 @@ describe('when it goes', () => {
     expect(await driver.all()).toEqual([])
     expect(await store.all()).toEqual([])
   })
-  it('with its project, though it runs', async () => {
-    await keeper.open(ask('ann'))
-    await keeper.endWhere(
-      ({ projectId }) => projectId === 'app-of-ann',
-      'removed',
-      'project-ended',
-    )
+  it('though it runs, and gives its place back', async () => {
+    keeper = again(1)
+    await keeper.remove(await idOf(keeper.open(ask('ann'))), 'asked')
     expect(await driver.all()).toEqual([])
+    expect(await store.all()).toEqual([])
     expect(await keeper.open(ask('bob'))).toMatchObject({ state: 'new' })
   })
   it('when nobody has a row for it, and never one that is being opened', async () => {

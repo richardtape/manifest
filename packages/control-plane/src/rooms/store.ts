@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import { agentRooms, type Db } from '../db/index.js'
 
 /** A room, as it is remembered. NO KEY IS IN IT, and no word of what is done there. */
@@ -25,6 +25,8 @@ export interface RoomStore {
   find(projectId: string, userId: string, work: string): Promise<RoomRow | undefined>
   get(id: string): Promise<RoomRow | undefined>
   all(): Promise<RoomRow[]>
+  /** A project's, the newest first. */
+  of(projectId: string): Promise<RoomRow[]>
   add(row: RoomRow): Promise<void>
   change(id: string, to: Partial<Omit<RoomRow, 'id'>>): Promise<void>
   drop(id: string): Promise<void>
@@ -43,6 +45,11 @@ export function memoryRooms(): RoomStore {
       ),
     get: async (id) => copy(rows.get(id)),
     all: async () => [...rows.values()].map((row) => ({ ...row })),
+    of: async (projectId) =>
+      [...rows.values()]
+        .filter((row) => row.projectId === projectId)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((row) => ({ ...row })),
     async add(row) {
       const same = (one: RoomRow) =>
         one.projectId === row.projectId &&
@@ -79,6 +86,12 @@ export function databaseRooms(db: Db): RoomStore {
       return row
     },
     all: () => db.select().from(agentRooms),
+    of: (projectId) =>
+      db
+        .select()
+        .from(agentRooms)
+        .where(eq(agentRooms.projectId, projectId))
+        .orderBy(desc(agentRooms.createdAt), desc(agentRooms.id)),
     add: async (row) => void (await db.insert(agentRooms).values(row)),
     change: async (id, to) => {
       if (Object.keys(to).length > 0)

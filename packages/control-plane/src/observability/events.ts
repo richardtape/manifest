@@ -243,6 +243,13 @@ export const EVENT_TYPES = [
    * names released. The LAST event of a project: its row stays as a tombstone this one references.
    */
   'project.deleted',
+  /**
+   * §11: AN AGENT'S ROOM BEGAN TO RUN, made or woken; was STOPPED, with its files kept; or was REMOVED with them (the
+   * agent rooms plan, step 2). For the project's record and for administrators: whoever makes the app never hears of a room.
+   */
+  'agent_room.opened',
+  'agent_room.stopped',
+  'agent_room.removed',
 ] as const
 
 export type EventType = (typeof EVENT_TYPES)[number]

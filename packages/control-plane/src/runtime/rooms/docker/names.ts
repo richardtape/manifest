@@ -27,3 +27,6 @@ export const A_ROOM = /^[a-z0-9][a-z0-9-]{0,39}$/
 /** A query for the Engine's lists: this room's, or every room's. */
 export const labelled = (id?: string) =>
   `filters=${encodeURIComponent(JSON.stringify({ label: [id === undefined ? ROOM : `${ROOM}=${id}`] }))}`
+
+/** What `make seed` builds from `packages/door`. */
+export const ROOM_DOOR_IMAGE = 'manifest-door:local'

@@ -8,12 +8,13 @@ import {
 } from '../../docker/engine.js'
 import type { RoomDriver, RoomWall } from '../room-driver.js'
 import { createDockerRooms } from './driver.js'
+import { ROOM_DOOR_IMAGE } from './names.js'
 import type { DoorsNetwork } from './network.js'
 
 const run = promisify(execFile)
 export const DATABASE = 'mongodb/mongodb-community-server:7.0.28-ubi8'
 const AGENT = 'manifest-room-test-agent:local'
-const DOOR = 'manifest-door:local'
+const DOOR = ROOM_DOOR_IMAGE
 const OURS = 'manifest.room.test'
 
 /** Everything an image of a room must have, and no more: the folders, the user 1001, a shell and tar. */

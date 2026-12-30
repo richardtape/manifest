@@ -152,5 +152,8 @@ export function talk(
     drop: () => stop(),
     aside: () => aside.text(),
     held: () => lines.held,
+    unsent: () =>
+      waiting.reduce((all, { length }) => all + length, 0) +
+      (socket?.writableLength ?? 0),
   }
 }

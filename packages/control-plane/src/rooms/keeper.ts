@@ -51,6 +51,8 @@ export type RoomEnd =
   | 'too-large'
   | 'disk-full'
   | 'restart'
+  /** It ended with nobody asking: one that ran out of memory, or was stopped from outside. */
+  | 'by-itself'
   | 'kept-long-enough'
   | 'credential-gone'
   | 'project-ended'
@@ -68,6 +70,7 @@ export function createKeeper({
   limits,
   now = Date.now,
   log = (line) => console.error(line),
+  opened = () => {},
   ended = () => {},
   endsOf = async () => new Map(),
 }: {
@@ -78,6 +81,8 @@ export function createKeeper({
   log?: (line: string) => void
   /** The rooms whose project, person or session is no more. Asked at every look, of all of them. */
   endsOf?: (rows: RoomRow[]) => Promise<Ends>
+  /** Told of every room that begins to run, made or woken; not of one that ran already. */
+  opened?: (row: RoomRow, state: 'new' | 'as-it-was') => void
   /** Told of every stop and removal, once it is done. */
   ended?: (row: RoomRow, how: 'stopped' | 'removed', why: RoomEnd) => void
 }) {
@@ -86,6 +91,8 @@ export function createKeeper({
   const taken = new Map<string, string>()
   /** The last use of each that runs: written to its row now and then, and not at every line. */
   const used = new Map<string, number>()
+  /** How to stop hearing each one's door. A call there is use, whether or not anybody watches: a model that thinks. */
+  const heard = new Map<string, () => void>()
   /** One thing at a time for each room, so that nothing is stopped as it opens. */
   const turns = new Map<string, Promise<unknown>>()
   function inTurn<T>(id: string, what: () => Promise<T>): Promise<T> {
@@ -113,6 +120,8 @@ export function createKeeper({
     await store.drop(row.id)
     taken.delete(row.id)
     used.delete(row.id)
+    heard.get(row.id)?.()
+    heard.delete(row.id)
     line.leave(row.id)
     ended(row, 'removed', why)
   }
@@ -136,11 +145,22 @@ export function createKeeper({
     }
     const state = await driver.open(spec, ask.orders)
     used.set(row.id, now())
+    // Not before it opened: a door that this process has not opened says nothing to anybody.
+    if (!heard.has(row.id))
+      heard.set(
+        row.id,
+        driver.door(row.id, Number.MAX_SAFE_INTEGER, () => touch(row.id)),
+      )
     await store.change(row.id, {
       ...{ state: 'running', image: ask.image.name, sessionId: ask.sessionId },
       lastUsedAt: new Date(now()),
     })
+    if (row.state !== 'running') opened({ ...row, image: ask.image.name }, state)
     return state
+  }
+  /** Somebody used it: a line in or out of a program, or a call at its door. */
+  function touch(id: string): void {
+    if (used.has(id)) used.set(id, now())
   }
 
   return {
@@ -186,15 +206,15 @@ export function createKeeper({
           throw error
         }
       }
-      return inTurn(known.id, async () => ({
-        id: known.id,
-        state: await begin(known, ask),
-      }))
+      const state = await inTurn(known.id, async () => {
+        const row = await store.get(known.id)
+        // It stopped or went while this waited its turn, and gave its place back.
+        if (row === undefined || !taken.has(row.id)) return null
+        return begin(row, ask)
+      })
+      return state === null ? this.open(ask) : { id: known.id, state }
     },
-    /** Somebody used it: a line in or out of a program, or a call at its door. */
-    touch(id: string): void {
-      if (used.has(id)) used.set(id, now())
-    },
+    touch,
     doubt: (id: string, inDoubt: boolean) => store.change(id, { inDoubt }),
     rest: (id: string, why: RoomEnd = 'asked') =>
       inTurn(id, async () => {
@@ -206,18 +226,6 @@ export function createKeeper({
         const row = await store.get(id)
         if (row !== undefined) await take(row, why)
       }),
-    /** Every room that `match` says, stopped or removed: a project's end, a person's, a token's or a session's. */
-    async endWhere(
-      match: (row: RoomRow) => boolean,
-      how: 'stopped' | 'removed',
-      why: RoomEnd,
-    ): Promise<void> {
-      const rows = (await store.all()).filter(match)
-      if (how === 'removed') return each(rows, (row) => take(row, why))
-      await each(rows, async (row) => {
-        if (row.state === 'running') await stop(row, why)
-      })
-    },
 
     /** Every 30 seconds: what has been idle, what holds too much, and a disk that is nearly full. */
     async look(): Promise<void> {
@@ -250,6 +258,8 @@ export function createKeeper({
       await each(running, async (row) => {
         if (row.state !== 'running') return
         if (full) return stop(row, 'disk-full', { heavy: true })
+        // It holds a place, and its door a key, that others wait for.
+        if ((await driver.state(row.id)) !== 'running') return stop(row, 'by-itself')
         if (now() - lastUse(row) >= limits.idleMs) return stop(row, 'idle')
         if ((await driver.used(row.id)) > limits.mostBytes)
           return stop(row, 'too-large', { heavy: true })
