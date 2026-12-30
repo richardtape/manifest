@@ -1,6 +1,6 @@
 # Agent rooms: where pi builds faculty's apps
 
-**DRAFT, 2026-12-29, for Rich to approve. Nothing here is built.** Checked against the code by a fresh reader the same day, and changed by what they found. It is Step 3 of `manifest-app`'s `docs/plans/2026-12-23-swappable-builders-design.md`, and Phase 3 of the platform's spec. It rests on the trial of 2026-12-23 and 24, `~/Developer/manifest-sandbox-trial/FINDINGS.md` (called S8 here).
+**APPROVED by Rich, 2026-12-29** (*"yes to all three, go ahead and start building"*): the design, the spec changes it lists, a room kept up to 30 days when its last save is in doubt, and the words for waiting. Checked against the code by a fresh reader the same day, and changed by what they found. It is Step 3 of `manifest-app`'s `docs/plans/2026-12-23-swappable-builders-design.md`, and Phase 3 of the platform's spec. It rests on the trial of 2026-12-23 and 24, `~/Developer/manifest-sandbox-trial/FINDINGS.md` (called S8 here).
 
 ## Why
 
@@ -86,7 +86,7 @@ The trial's door, brought into the platform with its 132 tests, and changed as f
 - **A stop shuts MongoDB down first.** Without that, S8 lost the last record in 6 of 15 tries.
 - **One room for each piece of work.** It belongs to a project and a person. Any token of that person's, on that project, that may use rooms can take it up again: Carry on may come with a new token and a new session.
 - **At most so many rooms run at once** (`MANIFEST_ROOMS_AT_ONCE`, 2 on a laptop), and one for each person. The rest wait their turn, in order. Our server asks again every few seconds, which keeps its place in the line. One that has not asked for 30 seconds loses it. A place is given back whenever a room stops.
-- **The page says so in words of its own.** Today's (*"Our models can't be reached just now…"*) would be untrue. Proposed: ***"We're building a few other apps just now. Yours is in line, and will start by itself."***
+- **The page says so in words of its own.** Today's (*"Our models can't be reached just now…"*) would be untrue. Rich's, 2026-12-29: ***"We're building a few other apps just now. Yours is in line, and will start by itself."***
 - **A kept room wakes with the image now allowed under its name**, never with one that was taken off the list.
 
 ## The API
