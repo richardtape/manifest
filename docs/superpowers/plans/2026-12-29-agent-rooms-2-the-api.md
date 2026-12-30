@@ -54,7 +54,7 @@
 
 ### Task 3: What a door is told
 
-- [ ] `appModelsFor(snapshot, level, session)`: the stricter of the caller's level and the project's; with no level written yet, on-campus models alone; never a model the session's key does not hold; embeddings among them. The key is checked at the gateway to be the session's, by its alias, and the agent's model to be one it holds. **Commit** — `feat(rooms): which models a room may ask`
+- [x] `appModelsFor(snapshot, level, session)`: the stricter of the caller's level and the project's; with no level written yet, on-campus models alone; never a model the session's key does not hold; embeddings among them. The key is checked at the gateway to be the session's, by its alias, and the agent's model to be one it holds. **Commit** — `feat(rooms): which models a room may ask`
 
 ### Task 4: The settings, and what ends a room
 
