@@ -6,7 +6,7 @@ ZONE="manifest.internal"
 NET="manifest-platform"
 NET_BUILD="manifest-build-internal"
 
-CADDY_IP="10.89.0.10"     # the edge, on the platform network
+CADDY_IP="10.89.0.200"    # the edge, on the platform network — high, where Docker gives none out (compose.yaml)
 DNS_C_IP="10.89.0.53"     # dnsmasq answering CONTAINERS
 DNS_H_IP="10.89.0.54"     # dnsmasq answering the HOST
 EDGE_IP="127.0.0.2"       # the lo0 alias Caddy's INTERNAL listener binds, so Valet keeps 127.0.0.1

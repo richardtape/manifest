@@ -4,6 +4,10 @@ name: manifest
 networks:
   platform:
     name: manifest-platform
+    # DOCKER GIVES A CONTAINER WITH NO `ipv4_address` THE LOWEST FREE ADDRESS (measured 2026-12-30), and after a
+    # restart it hands them out in whatever order containers start. So a fixed address must be one it never
+    # gets to: the edge's was .10, `manifest-postgres` was given it when the Mac restarted, and the edge could
+    # not start. The edge and Postgres are at .200 and .201 — FIX NO NEW ONE LOW.
     ipam:
       config:
         - subnet: 10.89.0.0/24
@@ -36,7 +40,7 @@ services:
       # LOAD-BEARING. Without it, AAAA is answered SERVFAIL rather than NODATA and
       # every dual-stack resolver treats the whole lookup as failed (S7).
       - --local=/manifest.internal/
-      - --address=/manifest.internal/10.89.0.10
+      - --address=/manifest.internal/10.89.0.200
       # LOAD-BEARING. Forwards everything outside the zone to Docker's embedded
       # resolver; without it containers lose service names and external DNS (S7).
       - --server=127.0.0.11
@@ -91,7 +95,7 @@ services:
     restart: unless-stopped
     depends_on: [dns-containers]
     networks:
-      platform: { ipv4_address: 10.89.0.10 }
+      platform: { ipv4_address: 10.89.0.200 }
     ports:
       # A PERSON STILL REACHES THE EDGE ON REAL 80/443, on the loopback ALIAS — Valet keeps
       # 127.0.0.1:80 and :443 and neither is aware of the other — and A PORT IN THE URL WOULD
@@ -129,7 +133,8 @@ services:
     image: postgres:16-alpine
     container_name: manifest-postgres
     restart: unless-stopped
-    networks: [platform]
+    networks:
+      platform: { ipv4_address: 10.89.0.201 }
     environment:
       POSTGRES_USER: manifest
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}

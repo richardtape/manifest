@@ -1147,6 +1147,7 @@ none is hypothetical.
 |---|---|
 | `curl: (6) Could not resolve host` **while `dig +short` returns the right address** | dnsmasq is missing `--local=/manifest.internal/`, so AAAA is answered with a hard error instead of NODATA and both musl and glibc fail the whole dual-stack lookup. Measured on dnsmasq 2.91: the status is `REFUSED` (S7 recorded `SERVFAIL`; the code varies, the symptom does not). |
 | `bind: can't assign requested address` — **or, after a reboot, every host request to `*.manifest.internal` fails with `Failed to connect … port 443` while containers reach the edge** | **Since 2026-11-24, on Docker Desktop 4.97 or later: a relay is missing, or the edge publishes nothing.** `make doctor`'s *the edge's three relays are listening* and `make verify`'s *the running edge publishes the three ports the host's relays forward to* say which; `make host-setup` reinstalls the relays. **Before that date** the `127.0.0.2` alias was gone — a reboot removes it — and `make up` re-added it, **but if Docker Desktop started first it had already restarted Caddy without the alias, and it never retried that port forward**: `docker port manifest-caddy` printed nothing, and `docker restart manifest-caddy` fixed it. **On 4.97+ that restart fixes nothing**: Docker binds a port below 1024 as `0.0.0.0:<port>`, Valet's nginx holds `127.0.0.1:443`, and the container starts with NO published port (measured 2026-11-24, 4.100.0: `listen tcp4 0.0.0.0:443: bind: address already in use`). See *Known gaps*. |
+| `manifest-caddy` will not start: `Address already in use` on its network | Another container was given its fixed address. Since 2026-12-30 that cannot happen in ordinary use (`TRAPS.md`, *A low fixed address*); on an older `infra/compose.yaml`, take the newer one and `make up`. |
 | A container cannot resolve `manifest-postgres` | dnsmasq is missing `--server=127.0.0.11`, so `--no-resolv` made it authoritative for everything. |
 | Node reaches the edge but `curl` does not, or vice versa | Trust is needed in **three** places, not two: the macOS keychain, container trust stores, and `NODE_EXTRA_CA_CERTS` for host Node processes. Without it Node gives `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` while `curl` on the same URL is fine. |
 | A build fails on `failed to resolve source metadata` | The base image is not in the local registry. `make seed`. Pulling alone is not enough — BuildKit cannot see the daemon's cache. |
@@ -1197,7 +1198,7 @@ hostname parity §9 needs is broken — `infra/compose.yaml` refuses a port in t
 its own words.
 
 **FROM A CONTAINER IT IS A PORT, AND THAT IS NOT A CONTRADICTION** (P6a Task 4,
-Decision 15). `manifest-dns-containers` answers the edge's single address, `10.89.0.10`,
+Decision 15). `manifest-dns-containers` answers the edge's single address, `10.89.0.200`,
 for the whole zone, so a container cannot pick a server by address the way the host does
 — it picks one by port: **`:443` is `srv0` and `:8443` is `srv1`**. The readiness probe
 runs from a container (a host process cannot reach a container address on Docker

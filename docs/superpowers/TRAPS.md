@@ -3027,3 +3027,9 @@ unavailable deletes it instead.
 **A DEPLOYMENT'S `extra_body` IS REPLACED WHOLE BY A REQUEST'S** (2026-12-21, LiteLLM 1.102.0). A provider parameter registered as
 `extra_body: {chat_template_kwargs: …}` is lost on any request with an `extra_body` of its own; registered at the top level of
 `litellm_params` it stays, survives a restart and is listed by `/model/info`. A request naming the same parameter wins over either.
+
+**A LOW FIXED ADDRESS ON A DOCKER NETWORK CAN BE TAKEN BY ANOTHER CONTAINER AT ANY RESTART** (2026-12-30, Docker Desktop, `manifest-platform`).
+Docker gives a container with no `ipv4_address` the LOWEST free address, a freed one first (measured), and nothing reserves a fixed one while
+its container is down. After the Mac restarted, `manifest-postgres` started first and was given the edge's `10.89.0.10`; the edge then could not start and no app
+was reachable. Pinning Postgres alone would not have cured it: LiteLLM, the IdP or any app's egress proxy could have been next. **So the edge is `10.89.0.200` and
+Postgres `10.89.0.201`; a new fixed address goes up there too.** The two resolvers stay at `.53` and `.54`: Docker runs out of networks (~31) before apps' proxies reach them.

@@ -304,7 +304,7 @@ const envSchema = z.object({
    * two servers are `127.0.0.2:443` and `127.0.0.3:443`, so a faculty-facing URL
    * never carries a port — infra/compose.yaml refuses one in its own words. From a
    * container both servers are at the edge's ONE address, because
-   * `manifest-dns-containers` answers `10.89.0.10` for the whole zone, so the only
+   * `manifest-dns-containers` answers `10.89.0.200` for the whole zone, so the only
    * way to reach a specific server from inside is its port: `:443` is srv0 and
    * `:8443` is srv1.
    *

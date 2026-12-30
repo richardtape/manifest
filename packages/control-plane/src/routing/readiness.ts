@@ -178,7 +178,7 @@ const PROBE_IMAGE = 'curlimages/curl:8.11.1'
  *
  * §12'S SPLIT IS BY ADDRESS FROM THE HOST AND BY PORT FROM A CONTAINER (P6a
  * Decision 15). `manifest-dns-containers` answers the edge's single address,
- * 10.89.0.10, for the whole zone, so a container cannot pick a server by name the
+ * 10.89.0.200, for the whole zone, so a container cannot pick a server by name the
  * way the host does with 127.0.0.2 and 127.0.0.3 — it picks one by port: `:443` is
  * `srv0`, the internal listener, and `:8443` is `srv1`, the public one.
  *
