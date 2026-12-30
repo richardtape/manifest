@@ -1298,14 +1298,22 @@ function cookiesOf(request: IncomingMessage): Record<string, string> {
   return out
 }
 
-async function readBody(request: IncomingMessage): Promise<unknown> {
+/**
+ * The most bytes a request may have, where a client is likely to come near it: the platform's `bodyLimit` of that route.
+ * Of the other operations' limits (1 MiB, and 8 for `createCommit`) the mock still says nothing.
+ */
+const MOST_BYTES: Readonly<Record<string, number>> = { putRoomFiles: 16 * 1024 * 1024 }
+
+async function readBody(
+  request: IncomingMessage,
+): Promise<{ body: unknown; bytes: number }> {
   const chunks: Buffer[] = []
   for await (const chunk of request) chunks.push(chunk as Buffer)
-  if (chunks.length === 0) return undefined
-  const text = Buffer.concat(chunks).toString('utf8')
-  if (text.trim() === '') return undefined
+  const whole = Buffer.concat(chunks)
+  const text = whole.toString('utf8')
+  if (text.trim() === '') return { body: undefined, bytes: whole.length }
   try {
-    return JSON.parse(text)
+    return { body: JSON.parse(text), bytes: whole.length }
   } catch {
     throw new MockRefusal(400, 'REQUEST_INVALID', 'the request body is not JSON')
   }
@@ -1509,7 +1517,7 @@ export function createMockServer(options: MockOptions = {}): Server {
     }
 
     const { validate, operations, document } = await ready
-    const body = await readBody(request)
+    const { body, bytes } = await readBody(request)
 
     try {
       const match = operations
@@ -1530,6 +1538,14 @@ export function createMockServer(options: MockOptions = {}): Server {
 
       const { operation, m } = match
       const { example } = operation
+      // Before anybody is asked who they are, as on the platform: its framework reads the body first.
+      if (bytes > (MOST_BYTES[operation.operationId] ?? Infinity))
+        throw new MockRefusal(
+          413,
+          'REQUEST_BODY_TOO_LARGE',
+          'the request body is larger than the API accepts',
+          'Send a smaller body. An API request takes at most 1 MiB, but for createCommit, which takes up to 8 MiB.',
+        )
       const answer: Answerer | undefined =
         ANSWERS[operation.operationId] ??
         (example === undefined ? undefined : () => structuredClone(example))

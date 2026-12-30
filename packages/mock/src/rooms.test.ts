@@ -63,6 +63,25 @@ async function serve(options: MockOptions = {}) {
 }
 
 describe('the mock’s rooms', () => {
+  it('take a request of 16 MiB and not a byte more, as the platform does', async () => {
+    const { ask } = await serve()
+    const { body } = await ask('POST', ROOMS, WORK)
+    /** One file, in a request of so many bytes: base64 grows by fours, and the path's length makes up the rest. */
+    const put = (bytes: number) => {
+      const asking = (path: string, base64: string) => ({
+        where: 'workspace',
+        files: [{ path, base64 }],
+      })
+      const left = bytes - JSON.stringify(asking('a', '')).length
+      const asked = asking('a'.repeat(1 + (left % 4)), 'A'.repeat(left - (left % 4)))
+      expect(JSON.stringify(asked)).toHaveLength(bytes)
+      return ask('PUT', `/v1/agent-rooms/${body.room.id}/files`, asked)
+    }
+    expect((await put(16 * 1024 * 1024)).body).toEqual({ written: 1 })
+    const over = await put(16 * 1024 * 1024 + 1)
+    expect([over.status, over.code]).toEqual([413, 'REQUEST_BODY_TOO_LARGE'])
+  })
+
   it('open, take files, run a program that a test chose, and are kept with what they had', async () => {
     const program: RoomProgram = async (command, io) => {
       io.ask({ model: 'default-chat', status: 200 })
