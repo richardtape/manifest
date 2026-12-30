@@ -194,8 +194,8 @@ boundary intact even when the code inside is actively hostile.
 
 | # | Decision | Rationale |
 |---|---|---|
-| D1 | Manifest owns an execution primitive, **"an instance of a build"**, with three lifetime policies: `build`, `sandbox`, `environment`. | The agent's dev sandbox and the staging runtime are the same object. Owning it once gives dev/prod parity for free and prevents a second, divergent orchestration layer growing inside the front-end project. |
-| D2 | The AI coding agent obtains model access from a scoped, short-lived LiteLLM key, **issued for one agent session and charged to the person the agent works for**. An agent running outside Manifest — the faculty front-end's own, or a person's own — is issued one through the API from Phase 2 (§10); the agent that runs **inside** a sandbox gets one from Phase 3. **One key is the platform's to pay for: an *intake* key**, issued to a person in an interactive session before any project exists, so that what they describe can be understood. It calls one model an administrator names and is bounded per person, and no project, no token, and no person's or app's budget is involved (§10). | Keeps provider credentials out of agent-reachable memory entirely, and gives the agent a fast local filesystem for its inner loop. An agent outside Manifest is held to the same bound: what it holds, if it leaks, is a short-lived, spend-capped key to the model routes for one person's work on one project — never a provider credential, and never a Manifest credential (§20). An intake key is held to a tighter bound still: one model, cents and minutes, a few a day per person, and no project at all. It is the platform's cost because understanding what a person asked for is the same work for everyone, and it comes before there is anything to charge (Rich, 2026-09-27). |
+| D1 | Manifest owns an execution primitive, **"an instance of a build"**, with three lifetime policies: `build`, `sandbox`, `environment`. | An app's sandbox and its staging runtime are the same object. **An agent works in a room of its own, for one piece of work: it is no environment of the project, and has no address.** Owning it once gives dev/prod parity for free and prevents a second, divergent orchestration layer growing inside the front-end project. |
+| D2 | The AI coding agent obtains model access from a scoped, short-lived LiteLLM key, **issued for one agent session and charged to the person the agent works for**. An agent running outside Manifest — the faculty front-end's own, or a person's own — is issued one through the API from Phase 2 (§10); the agent that runs in a **room** reaches the models through a door beside it, which alone holds its key: the key never enters the room (Phase 3). **One key is the platform's to pay for: an *intake* key**, issued to a person in an interactive session before any project exists, so that what they describe can be understood. It calls one model an administrator names and is bounded per person, and no project, no token, and no person's or app's budget is involved (§10). | Keeps provider credentials out of agent-reachable memory entirely, and gives the agent a fast local filesystem for its inner loop. An agent outside Manifest is held to the same bound: what it holds, if it leaks, is a short-lived, spend-capped key to the model routes for one person's work on one project — never a provider credential, and never a Manifest credential (§20). An intake key is held to a tighter bound still: one model, cents and minutes, a few a day per person, and no project at all. It is the platform's cost because understanding what a person asked for is the same work for everyone, and it comes before there is anything to charge (Rich, 2026-09-27). |
 | D3 | Backing services are **dedicated containers per app per environment**. | Simpler isolation, and it composes with hibernation: a sleeping app's database sleeps too, so an idle course tool costs nothing. Accepted costs: backup fan-out and version sprawl, both owned centrally by Manifest. |
 | D4 | The app→platform contract is a schema-validated **`manifest.yaml` in the repo**. | Versioned with the code, diffable at the approval gate, and expressive enough to state "this app needs Qdrant and CWL with these attributes". |
 | D5 | Git access is behind a **provider interface**; driver 1 is local bare repos, driver 2 is a UBC GitHub org. | Satisfies C1: the laptop build needs no GitHub org, no tokens, no webhook tunnel. |
@@ -340,7 +340,7 @@ admin-ui/       React admin front-end
 | **LaunchReadiness** | `project_id`, checklist state across IAM registration, PIA, rehearsal, security scan, admin approval |
 | **DelegatedToken** | `id`, `user_id`, `project_id`, `name`, `token_hash`, `capabilities` (explicit set; never the privileged four — D24), `expires_at`, `revoked_at`, `last_used_at`, `rate_limit` — the plaintext exists only at minting and is never stored, so `token_hash` is what authenticates a presented token, `name` is what makes one reviewable in a list, and `revoked_at` is how one is ended **before** its expiry. **A token is revoked when its minter is removed from its project**, because it acts for that person there and nowhere else. Revocation is not optional for a credential an agent holds, which is why a delegated token has a server-side record where a Phase 1 session does not (§20) |
 | **PendingAction** | `id`, `project_id`, `requested_by_token`, `action`, `payload`, `state` (`pending` \| `confirmed` \| `rejected` \| `expired`), `expires_at`, `resolved_by`, `resolved_at`, `consumed_at` — `expires_at` is what makes the `expired` state reachable rather than decorative, and `consumed_at` records that a confirmation has been **spent**, so confirming grants exactly one retry rather than a standing permission. `consumed_at` is a column and not a fifth state: "confirmed but not yet retried" and "confirmed and used" are one decision at two moments. **`payload` is what was asked, never the request itself**: the method and the concrete path, a hash of the body so a client can match its own request, the operation's summary, and **the specific thing it would act on, taken from the request and never a secret** — for adding or changing a member, the person as the request named them and the role; for removing one, who; for a deploy, which release and which environment. A person asked to confirm reads exactly what the retry would do |
-| **AgentSession** | `id`, `project_id`, `user_id` (the person it works for, and is charged to), `instance_id` (the sandbox it runs in — null for an agent outside Manifest), `requested_by_token` (null when a person started it in a session), `litellm_key_id`, `cap_usd`, `expires_at`, `ended_at` — a session outlives neither its `expires_at` nor the credential that started it, and its key is answered once, when it starts, and never stored |
+| **AgentSession** | `id`, `project_id`, `user_id` (the person it works for, and is charged to), `instance_id` (the room it runs in — null for an agent outside Manifest), `requested_by_token` (null when a person started it in a session), `litellm_key_id`, `cap_usd`, `expires_at`, `ended_at` — a session outlives neither its `expires_at` nor the credential that started it, and its key is answered once, when it starts, and never stored |
 | **IntakeSession** | `id`, `user_id` (the person who started it, who is never charged), `model`, `cap_usd`, `expires_at`, `created_at`, `ended_at`. It has no project and no token: only an interactive session starts one, before a project exists, and it is paid from the platform's intake budget (§10). Its key is answered once and never stored. The row is the record that the key was issued, because there is no project stream to publish on |
 | **Event** | `id`, `project_id`, `subject`, `type`, `machine_detail`, `human_message`, `actor_user_id`, `acted_as_admin`, `reason`, `created_at` |
 | **RoleChange** | `id`, `user_id`, `from_role`, `to_role`, `actor`, `reason`, `created_at` — append-only by grant, like `Event`; `actor` is text, because the first administrator's grant has no administrator to attribute it to (§20) |
@@ -1068,7 +1068,7 @@ single port.
 | Key | Scope | Lifetime | Budget source |
 |---|---|---|---|
 | **App key** | app + environment | one key per instance: minted before the instance starts; revoked when that instance is retired, after its drain (§11), or discarded if it never became ready; revoked on archive | `ai.budget.project_monthly_usd`, held on the LiteLLM *user* rather than the key, so it survives key rotation |
-| **Agent key** | one `AgentSession`: one person's agent, on one project | carries a `duration` TTL, so it expires even if the control plane never calls `/key/delete`; revoked when its session is ended, when the delegated token that started it is revoked, when the person it works for is removed from the project, and when the project is archived; never outlives that token. Inside a sandbox (Phase 3) it also dies with the sandbox | the session's own hard cap, inside **the person's** monthly agent budget — held on a LiteLLM user for that person, independent of every app budget |
+| **Agent key** | one `AgentSession`: one person's agent, on one project | carries a `duration` TTL, so it expires even if the control plane never calls `/key/delete`; revoked when its session is ended, when the delegated token that started it is revoked, when the person it works for is removed from the project, and when the project is archived; never outlives that token. For a room, its door loses the key whenever the room stops | the session's own hard cap, inside **the person's** monthly agent budget — held on a LiteLLM user for that person, independent of every app budget |
 | **Intake key** | one `IntakeSession`: one person describing an app, before any project exists | carries a `duration` TTL of 30 minutes by default, and never past the expiry of the interactive session that started it, so it expires even if the control plane never calls `/key/delete`; revoked when its session is ended. No token starts one, so no token's revocation reaches it | the key's own hard cap ($0.25 by default), inside **the platform's** monthly intake budget. That budget is held on one LiteLLM user for the platform, independent of every person's and every app's. A person may start a bounded number a day (10 by default) |
 | **End user** | app passes `hash(ubcEduCwlPuid ‖ project ‖ environment)` as LiteLLM `user` | per request | `ai.budget.per_user_monthly_usd` — **validated, not enforced, in Phase 1** (below) |
 
@@ -1227,7 +1227,7 @@ on the app, not as a silent gap.
 | Egress | broad (registries), via forced proxy | spec-declared | spec-declared |
 | Data | disposable volumes | persistent, resettable | persistent, backed up |
 | Secrets | throwaway only | environment secrets | environment secrets |
-| AI key | session-scoped, hard cap, **plus a `duration` TTL** so the key expires even if the control plane never calls `/key/delete` (S3) | app key | app key |
+| AI key | app key | app key | app key |
 | Approval | none | none | first launch + sensitive diff |
 
 **Hostnames belong to §23, not to this table.** The environment kind is carried by
@@ -1238,8 +1238,12 @@ match §23, which is the section that settles what the names are. See §23 for t
 reason the suffix scheme was wrong rather than merely different.
 
 **Rule, stated concretely because it is easy to violate by accident: a sandbox
-never receives staging or production secrets.** It receives its own scoped
-LiteLLM key and its own throwaway database credentials. Nothing else.
+never receives staging or production secrets.** It receives the app's
+own key and its own throwaway database credentials. Nothing else.
+
+**A room** is stopped after 45 minutes idle, and its files, conversation and database
+are kept 7 days, or up to 30 when its last save is in doubt. It holds no model key, no
+secret of any environment and no git credential.
 
 ### Instance state machine
 
@@ -1536,11 +1540,10 @@ lets us upgrade sandboxes to a stronger runtime later without redesign.
 **staging** app with this baseline applied: twelve probes, every denial paired with a
 positive control, and the app still serving at the end. For **staging and production
 apps the level is `container`** — shared kernel, no gVisor, no Kata — and that is
-recorded as adequate. **The sandbox question stays open until S5.** Those probes did
-not exercise a sandbox, and §11 gives a sandbox `exec`, a wider egress baseline and a
-session-scoped AI key, none of which existed when S6 ran. Answering the sandbox
-question on the strength of a staging app would be the class of claim this design has
-twice been wrong about.
+recorded as adequate. **For rooms, S8 answers it** (2026-12-24):
+`container`, with its settings, for a developer's machine and test accounts. For real
+instructors, a second kernel (gVisor), once it is measured, and pi has built under it,
+on the machine that will run it.
 
 ### The builder
 
@@ -1846,7 +1849,7 @@ the system becomes ordinary test-first development.
 | **Injection-contract drift** | The §8 table is asserted against the blueprint: every variable the blueprint reads is injected, and `SAML_ENVIRONMENT` is never absent. This is what keeps §8 honest — it was wrong once, from being written against memory of the libraries rather than against them. |
 | **AI-path regression** | An embedding through the blueprint asserts its **dimension**, not merely that a vector came back — without `encoding_format: 'float'` the toolkit silently returns 192 near-zero values in place of 768 (§21, S3), and every other assertion still passes. A *streamed* completion through `default-chat` asserts non-empty content, which a thinking model fails silently. LiteLLM's over-budget, revoked-key, expired-key and route-denied responses are pinned to the mapping in §20, against the LiteLLM version in §21's inventory. |
 | **Identity-path regression** | A production release whose `auth.attributes` exceed `IamRegistration.registered_attributes` fails at build; a production environment never resolves to the Manifest IdP or to UBC's staging IdP; a staging environment never resolves to UBC's production IdP, and resolves to the Manifest IdP only on a laptop (§21); a sandbox environment never resolves to real UBC Shibboleth, staging or production; certificate expiry within 90 days raises an alert. |
-| **Security regression** | Secrets never appear in captured logs, incidents or events; a sandbox cannot reach the control plane or a metadata endpoint; **an app or sandbox cannot reach the control plane *through the edge* either** — addressing the edge directly, with the console's hostname — while the same request from the host succeeds (§12); **a sandbox's LiteLLM key is refused on `/key/generate` and every other admin route** (there is no admin *port* to block — §10, §12 — so this asserts the `allowed_routes` confinement, and a key minted without it is the negative control); a spec with a `runtime.build` block or a non-path `auth.callback` is rejected; a `very-high` app (or `confidential`, its alias) cannot resolve an off-premise model. **Every denial in this tier is paired with a positive control** — the same probe succeeding from a bridge network — **and a control that cannot be paired is reported as unpaired rather than omitted.** A matrix of denials with no positive control is indistinguishable from a matrix where the probe tool is missing or the address never resolved, and S6's first run produced exactly that. One probe's control needs the internet, which the rest of the tier does not, so the tier says out loud when a pairing could not be made. |
+| **Security regression** | Secrets never appear in captured logs, incidents or events; a sandbox cannot reach the control plane or a metadata endpoint; **an app or sandbox cannot reach the control plane *through the edge* either** — addressing the edge directly, with the console's hostname — while the same request from the host succeeds (§12); **a room's door refuses `/key/generate` and every other admin route, and the key is nowhere in the room** (there is no admin *port* to block — §10, §12 — so this asserts the `allowed_routes` confinement, and a key minted without it is the negative control); a spec with a `runtime.build` block or a non-path `auth.callback` is rejected; a `very-high` app (or `confidential`, its alias) cannot resolve an off-premise model. **Every denial in this tier is paired with a positive control** — the same probe succeeding from a bridge network — **and a control that cannot be paired is reported as unpaired rather than omitted.** A matrix of denials with no positive control is indistinguishable from a matrix where the probe tool is missing or the address never resolved, and S6's first run produced exactly that. One probe's control needs the internet, which the rest of the tier does not, so the tier says out loud when a pairing could not be made. |
 | **Contract** | The OpenAPI document is generated from the routes and checked in; drift fails CI. `manifest-mock` is validated against the same document, so a front-end built against the mock cannot compile against a contract the real API does not serve. |
 | **Integration** | Real Postgres, real Docker driver, one tiny fixture app; Supertest per route. |
 | **Acceptance** | The §1 journey, driven twice against the same published API: by a human in the reference console, and headlessly in CI by a script using the same generated client. Two independent clients over one contract. |
@@ -1902,7 +1905,7 @@ the contract and the console describe redeploys as they will be.
 | **1b+ — Redeploys that do not interrupt** | §11's redeploy guarantee in the `Driver` contract and both drivers; in-place route moves verified by identity; background drain and retire of every instance that is not serving; Route records, re-applied at boot; a shared session store in `node-ts-mongo@1`. **Demo:** the proof app redeployed twice and failed once, under a request loop and a signed-in student asking questions, with no failed request. | Can an app change while people are using it? |
 | **1c — Contract & clients** | OpenAPI generation under `/v1`, versioned TS client, `manifest-mock`, delegated tokens and `PendingAction` (D24), the knowledge pack API (D25), **blueprint starters (§25)**, **reserved labels and the slug check (§23)**, `console/` with its import boundary **on one origin with the API, behind the edge (§21)**, a read-only `LaunchReadiness` view, **the audience question at project creation (§24) and a read-only fleet list**, the CI acceptance script. **Demo:** the §1 journey, clickable, run twice over one contract. | Is the API complete? *Whether a second developer can reproduce all of it on another machine is tracked separately and is not part of 1c's acceptance (2026-09-16).* |
 | **2 — Environments & approvals** | production environments, promotion by digest, the `LaunchReadiness` *gate* (1c ships only its read-only view), sensitive-diff escalation, approvals with step-up re-auth, **custom domains end to end (§23), the audience tiers' production effects (§24), and the showcase with forking (§27)**, the admin console built around its queue (§26), IAM registration package + PIA draft generation, **and the authoring slice of the API — a project's files listed, read and committed, its history, and its app secrets' values, with the API's own documentation served beside it (§22)**, **and agent sessions outside a sandbox — a model key charged to the person (§10) — and an intake key before a project exists, which the platform pays for (§10)** | Is it safe, and can we get an app legitimately launched? |
-| **3 — Sandboxes** | agent `exec`, per-session keys **inside the sandbox**, preview routes; a chat pane added to the reference console against the same API; the **MCP server** (§22), making "bring your own agent" real. **The separate front-end project, which began against Phase 2's authoring slice, gains sandboxes, `exec` and the chat pane.** | Can an AI build here? |
+| **3 — Sandboxes** | agent `exec`, rooms, each with a door that holds its key, preview routes; a chat pane added to the reference console against the same API; the **MCP server** (§22), making "bring your own agent" real. **The separate front-end project, which began against Phase 2's authoring slice, gains sandboxes, `exec` and the chat pane.** | Can an AI build here? |
 | **4 — Reconciler & hibernation** | straight-line path becomes the loop; wake-on-request | Does it scale down? |
 | **5 — UBC infra driver** | k8s or VM driver passing the contract suite; real deployment | Does it leave the laptop? |
 
@@ -2179,8 +2182,8 @@ another project's events is an administrator action and is itself logged.
   built. The secret is then on GitHub and must be treated as exposed. Blocking such a
   push at GitHub is GitHub's push protection, which the production organisation
   enables (§19).
-- The sandbox's git credential can push to exactly one branch of one repository
-  (D14) — never `main`, never another project.
+- A room holds no git credential. Its files are taken out, read as a stranger's,
+  checked, and committed by the platform (D14).
 
 ### The blueprint is a security multiplier
 
@@ -2197,7 +2200,7 @@ affordable precisely because there is only one of them (§17, Phase 1).
 
 | Threat (§3.5) | Primary controls |
 |---|---|
-| Prompt-injected agent acts as confused deputy | D14 (no mutating credential in sandbox); human-triggered infrastructure actions; branch-scoped git credential |
+| Prompt-injected agent acts as confused deputy | D14 (no mutating credential in sandbox); human-triggered infrastructure actions; no git credential in a room |
 | Container escape from a sandbox | §12 hardening baseline; no runtime socket; `isolationLevel`; spike S6 |
 | Lateral movement between tenants | per-app networks; dedicated services (D3); authorization contract suite |
 | Assertion phishing via SP registration | D15 derived ACS; read-only IdP metadata user; ACS-change alerting |
@@ -2388,7 +2391,7 @@ Stated so nobody discovers them at the wrong moment:
    staging's recent output is refused here too (§14).
 6. `Driver.capabilities().isolationLevel` is `container`, the weakest level (§12).
    S6 measured that as **adequate for staging and production apps** on 2026-09-07;
-   whether it is adequate for **sandboxes** is left to S5 (§12).
+   for **rooms**, S8 found it enough for a developer's machine and test accounts alone (§12).
 7. **Embeddings through LiteLLM's Ollama path ignore `encoding_format`.** The
    OpenAI Node SDK (≥ 4.75) defaults the format to base64 and then decodes the
    reply unconditionally, so an `embed()` call that does **not** pass
@@ -2467,6 +2470,14 @@ app" is "choose a blueprint and a starter" (§25):
 
 Phase 3 adds a chat pane, sandbox lifecycle and agent streaming — to the same
 console, against the same API.
+
+### Agent rooms (Phase 3)
+
+A delegated token may hold **`agent:room`**, for its one project and never for production.
+With it a client opens or wakes a room, reads and lists its rooms, sets what the app being
+tried may ask of the models, writes files in, runs a program in it over a WebSocket, watches
+its door over another, and stops or removes it. An administrator sees every room. The
+operations are named in [the rooms' own design](./2026-12-29-agent-rooms-design.md).
 
 ### The third reference client: MCP (Phase 3)
 
