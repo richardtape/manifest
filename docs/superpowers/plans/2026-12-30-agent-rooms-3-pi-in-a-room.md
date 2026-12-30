@@ -16,6 +16,49 @@
 - Read `manifest-app/docs/ORIENTATION.md`, then the trial's `~/Developer/manifest-sandbox-trial/build/OUTSIDE-THE-PLACE.md`: it lists what broke when this was tried by hand, and `closed-place.ts` beside it is a working `Place` over closed containers.
 - Tell the session that has `manifest-app-tester`: this changes files its tests froze.
 
+## Amendments, 2026-12-30: read these before any task. Where they differ from the text below, they win
+
+`integrating-pi` read this plan against the code of `manifest-app` at `0418c66`, and the session that built step 2 checked the claims that change the design. **The merge that *Before Task 1* asks for is done** (`9f7bf17a`), and all 7,191 tests of `manifest-app` pass on contract 1.11.0. Paths are under `packages/server/src`.
+
+**The design:**
+
+- **A1. A `Place` is made for a desk, not for a server.** Today `builders/index.ts:15` makes one, and `Builder.places` (`builders/pi/index.ts:57`) rests and clears with no desk. So `pi` takes *a way to make a `Place` from a desk*; the Docker one ignores the desk. `places.rest` and `places.down` take an optional `Rooms`, which `placeOver(live)` (`build/places.ts`) makes from `live.token`. Without one (`setAside`, the hourly sweep) a room is left to the platform's 7 days.
+- **A2. We store no room id.** `where.ts` rewrites `keepPlace`'s whole string and drops what it does not know. A room is found by its `work`, the run's id: `PlatformRooms` gains `find(token, projectId, work): Promise<string | null>` over `listAgentRooms`. Task 2's *"the room's id is remembered beside the run"* and its test of `keepPlace` go.
+- **A3. `Place` gains `doubt(run, inDoubt): Promise<void>` and `level(run, level | null): Promise<void>`.** The Docker place does nothing at either. `builders/pi/saving.ts` calls `doubt` around `desk.save`: true before it, false once `landed`, `moved` or `refused` is known, unless an earlier save is still unheard of.
+- **A4. Waiting in line ends the leg, and the round asks again**, as it does for a model that is away (`build/round/ending.ts`, `away`). So `up` asks once and does not loop, and its fourth answer is `{ waiting: place }`; the argument `waiting(place)` goes. The round has a wait of its own, `needs: { kind: 'line', place }`: a try every 5 seconds (a place is lost after 30), no `AWAY_MS` limit, `live.trying` true, so that `start()` renews a session about to end. It is not `unreachable`, and makes no problem reference.
+- **A5. A refusal of a room is mapped, or `ending.ts` stops the work for it:**
+
+| Code | What the round does |
+|---|---|
+| `ROOMS_NOT_OFFERED`, `ROOM_ENGINE`, `ROOM_IMAGE_MISSING`, `ROOM_WALL_TOO_WEAK` | waits and tries again, as for a model that is away. The words are Rich's to give (below) |
+| `ROOM_NOT_RUNNING` | the room stopped under us: the leg ends as a wait, and the next `up` opens it |
+| `ROOM_SESSION_INVALID`, `ROOM_KEY_MISMATCH` | another session once, then `refused` |
+| `FORBIDDEN` on `openAgentRoom` | `needs: { kind: 'token' }`, for the token without `agent:room` |
+| `ROOM_TOO_LARGE` | `refused`, and the work is kept. **To trace in Task 4:** can we learn that its last save landed without opening the room? If so, say `inDoubt: false` and begin anew |
+| the others | `refused`: each is a mistake of ours |
+
+- **A6. A new token needs a new session.** A room takes only a session that the same token started (`rooms/orders.ts`), and `carryOn` (`build/round/index.ts`) swaps `live.token` and leaves `live.session`. When the token changed, the old session is ended and another started for what is left of its cap. **To check:** whether the new token may end the old one's session and read what it spent; if not, that is an `FE-n`, and not a way round.
+
+**By task:**
+
+- **Task 1:** `ws` 8.22.0 and `@types/ws` become dependencies of `packages/server` (decided here: the *Decisions* table needs `ws` for its pause and for the status of a refused upgrade).
+- **Task 2:** `build/desk.ts` has 396 lines of its 400, so the binding is a file of its own, `build/desk-rooms.ts`.
+- **Task 3, npm:** `NPM_CONFIG_REGISTRY` is an `ENV` of `kit/Dockerfile:53`, which an `.npmrc` cannot override. It leaves the `ENV` and is set for each program from `room.json`. `kit.test.ts:95` and `history.mjs:38` follow.
+- **Task 3, `/sessions`:** `fresh.mjs` already copies on `EXDEV`, so the rename does not fail. The reason for the change is another: the home is memory, and what is set aside there is lost when the room stops. No old containers of pi's are on this machine (looked, 2026-12-30), so none needs carrying over; one without `/sessions` is made anew.
+- **Task 3 ends with a marker**, `/job/ready`, written when pi's folder is fresh.
+- **Task 4, `up`:** the platform waits for the database and the door, and not for `fresh.mjs`, so `roomPlace` waits for the marker before anything is put in. Opening a room that already runs replaces its door alone, so `roomPlace` itself ends the old programs and makes pi's folder fresh.
+- **Task 4, `heard`:** the door's line is not the proxy's. It has `port`, `status`, `cost` (a string), `fallbacks` (a string) and a nested `heard`; only `port: 'agent'` counts. The trial's `heardIn` (`door-log.ts:30`) has the mapping. Test it on lines that a real door printed.
+- **Task 4, `run`:** `runInRoom` takes no environment, so the command sets `MFA_PI_PROGRAM` itself, for `ended.mjs`.
+- **Task 4, `put`:** `home` is `/home/agent`, so pi's files are under `.pi/agent/`.
+- **The branch `tester`** froze `docker.ts`, `programs.ts`, `containers.ts`, `kit/files.mjs`, `kit/Dockerfile` and four proxy files, and imports `paths`, `heard`, `kit-hash`, `lines`, `rpc` and `in-time`. Nothing was reviewed by it yet, so nothing is undone: list what changed when Task 3 closes.
+
+**Order.** Tasks 1 and 3 side by side, each in a worktree of its own: they share no file. Then 2, 4, 5 and 6 in turn, and 7 at Rich's yes.
+
+**Rich's, neither of which holds up Tasks 1 to 3:**
+
+1. **Before Task 5: the words when rooms cannot be had at all** (switched off, or Docker away). *In line* would be untrue, and today's words blame our models. Proposed: *"We can't start work on your app just now. We'll keep trying, so there's nothing you need to do."*
+2. **Before step 5:** pi asks `default-chat-large` alone, so an app that may use only the on-campus model would wait. Should those apps stay with today's builder?
+
 ## Global Constraints
 
 - **A builder never holds the conversation's token.** Only the round does. `Rooms` is bound to one run before the desk lends it.
