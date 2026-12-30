@@ -1,3 +1,6 @@
+import { and, eq } from 'drizzle-orm'
+import { agentRooms, type Db } from '../db/index.js'
+
 /** A room, as it is remembered. NO KEY IS IN IT, and no word of what is done there. */
 export interface RoomRow {
   id: string
@@ -40,11 +43,47 @@ export function memoryRooms(): RoomStore {
       ),
     get: async (id) => copy(rows.get(id)),
     all: async () => [...rows.values()].map((row) => ({ ...row })),
-    add: async (row) => void rows.set(row.id, { ...row }),
+    async add(row) {
+      const same = (one: RoomRow) =>
+        one.projectId === row.projectId &&
+        one.userId === row.userId &&
+        one.work === row.work
+      if ([...rows.values()].some(same)) throw new Error('this work has a room')
+      rows.set(row.id, { ...row })
+    },
     change: async (id, to) => {
       const row = rows.get(id)
       if (row !== undefined) rows.set(id, { ...row, ...to })
     },
     drop: async (id) => void rows.delete(id),
+  }
+}
+
+export function databaseRooms(db: Db): RoomStore {
+  return {
+    find: async (projectId, userId, work) => {
+      const [row] = await db
+        .select()
+        .from(agentRooms)
+        .where(
+          and(
+            eq(agentRooms.projectId, projectId),
+            eq(agentRooms.userId, userId),
+            eq(agentRooms.work, work),
+          ),
+        )
+      return row
+    },
+    get: async (id) => {
+      const [row] = await db.select().from(agentRooms).where(eq(agentRooms.id, id))
+      return row
+    },
+    all: () => db.select().from(agentRooms),
+    add: async (row) => void (await db.insert(agentRooms).values(row)),
+    change: async (id, to) => {
+      if (Object.keys(to).length > 0)
+        await db.update(agentRooms).set(to).where(eq(agentRooms.id, id))
+    },
+    drop: async (id) => void (await db.delete(agentRooms).where(eq(agentRooms.id, id))),
   }
 }

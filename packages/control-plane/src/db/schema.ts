@@ -658,6 +658,41 @@ export const agentSessions = pgTable(
 )
 
 /**
+ * §11's rooms (the agent rooms plan, step 2): one for each piece of work, a person's on a project, by the caller's own name
+ * for it. **No column holds the key** of its door, and none a word of what is done there. The room itself is the
+ * `RoomDriver`'s, found by this id; `rooms/keeper.ts` is the one writer.
+ */
+export const agentRooms = pgTable(
+  'agent_rooms',
+  {
+    id: uuid('id').primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    work: text('work').notNull(),
+    /** The name an administrator allowed its image by, and not its digest: a room wakes with what is allowed then. */
+    image: text('image').notNull(),
+    state: text('state').notNull().$type<'stopped' | 'running'>(),
+    /** The session whose key its door has, or had last. */
+    sessionId: uuid('session_id').references(() => agentSessions.id),
+    /** Stopped for what it held: made lighter before it runs again. */
+    heavy: boolean('heavy').notNull().default(false),
+    /** Its last save may not have landed, so it may be the only copy: kept longer. */
+    inDoubt: boolean('in_doubt').notNull().default(false),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('agent_rooms_work_key').on(t.projectId, t.userId, t.work),
+    index('agent_rooms_session_idx').on(t.sessionId),
+    check('agent_rooms_state_known', sql`${t.state} IN ('stopped', 'running')`),
+  ],
+)
+
+/**
  * §6's `IntakeSession` (Spec action 5, FE-1): a model key for one person describing an app BEFORE
  * any project exists, paid for by the platform. No project and no token — only an interactive
  * session starts one — so there is no project stream to publish on: THIS ROW IS THE RECORD that a

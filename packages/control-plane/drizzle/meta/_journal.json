@@ -407,6 +407,13 @@
       "when": 1792115306416,
       "tag": "0057_abandoned_gauntlet",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798600528279,
+      "tag": "0058_agent_rooms",
+      "breakpoints": true
     }
   ]
 }

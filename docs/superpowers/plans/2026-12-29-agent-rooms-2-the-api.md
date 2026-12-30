@@ -50,7 +50,7 @@
 
 ### Task 2: The rows
 
-- [ ] `agent_rooms`: `id`, `project_id`, `user_id`, `work` (the caller's own name for it), `image`, `state`, `session_id`, `heavy`, `in_doubt`, `last_used_at`, `created_at`; unique on `(project_id, user_id, work)`. The store's tests run on both the memory one and Postgres. **Commit** — `feat(rooms): a row for each room`
+- [x] `agent_rooms`: `id`, `project_id`, `user_id`, `work` (the caller's own name for it), `image`, `state`, `session_id`, `heavy`, `in_doubt`, `last_used_at`, `created_at`; unique on `(project_id, user_id, work)`. The store's tests run on both the memory one and Postgres. **Commit** — `feat(rooms): a row for each room`
 
 ### Task 3: What a door is told
 

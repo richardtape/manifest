@@ -105,6 +105,8 @@ export const RESET_TABLES: readonly string[] = [
   // being the referencing side, for a reader who arrives when that is no longer free.
   // The front-end enablement plan's Task 10: references `projects`, `users` and `delegated_tokens`
   // with NO cascade, so it must go before all three — named, as `routes` is.
+  // The agent rooms plan, step 2: references all three as well, and `agent_sessions`, so it goes before them.
+  'agent_rooms',
   'agent_sessions',
   // FE-1 (sitting 7): references `users` with NO cascade — named, and before `users`.
   'intake_sessions',
