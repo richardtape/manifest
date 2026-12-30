@@ -126,6 +126,7 @@ function fakeEngine(
       deleted.push(name)
       return undefined
     },
+    hijack: () => Promise.reject(new Error('unexpected hijack')),
     putArchive: () => Promise.reject(new Error('unexpected putArchive')),
     stream: () => Promise.reject(new Error('unexpected stream')),
   }

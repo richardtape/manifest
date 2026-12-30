@@ -374,6 +374,9 @@ function fakeEngine(opts: {
       calls.push({ method: 'DELETE', path })
       return undefined
     },
+    async hijack() {
+      throw new Error('nothing here is handed a connection')
+    },
     async putArchive(): Promise<void> {
       throw new Error(
         'the generator never uses the archive API: it cannot write onto a tmpfs (the second review M7)',
