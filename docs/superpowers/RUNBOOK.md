@@ -2576,6 +2576,24 @@ the model streamed no text. **A dimension of 192** is S3's silent embedding fail
 It is re-runnable and every run redeploys. Since P4c the previous release's container is
 drained and removed behind each redeploy, so a re-run leaves one app container, not two.
 
+## Agents' rooms
+
+An agent works in a **room**: closed containers of its own, with one way out (the design: `specs/2026-12-29-agent-rooms-design.md`;
+how a client uses one: `docs/api/frontend.md`, *A closed room for your agent*). **None opens until you choose a wall.** In `.env`:
+
+```sh
+MANIFEST_ROOM_WALL=container          # a developer's machine and test accounts; gvisor for real instructors
+MANIFEST_ROOM_IMAGES=agent=sha256:…   # by its digest: docker image inspect <image> --format '{{.Id}}'
+MANIFEST_ROOMS_AT_ONCE=2              # each may use 5 GB
+```
+
+`bash infra/seed/build-door.sh` builds the door (`make seed` does it too), `make doctor` says what is missing, and the control
+plane's boot line has `rooms`: the wall that is given, `no-wall`, or `failed` with a `[rooms]` line of its own. **The first room that
+opens makes a network, `manifest-doors`, and joins `manifest-litellm` and `manifest-verdaccio` to it.** Every room has the label
+`manifest.room`, and `manifest.room.owner`: a platform touches its own alone. A restart of the control plane stops them all and keeps
+their files. Tests: `src/runtime/rooms` and `src/api/rooms.live` in the Docker tier, from a worktree with
+`eval "$(bash scripts/rooms-test-db.sh)"`; under gVisor, `bash scripts/rooms-gvisor.sh`.
+
 ## Watching a project's event stream
 
 **`WS /v1/projects/:projectId/events`** is D23.2's one stream per project (P4b Tasks 14–15, 2026-09-15): builds, each build-log line as it is written, instance state, incidents, §9's SSO registrations and §10's AI key rotations. There is no polling API for any of it.

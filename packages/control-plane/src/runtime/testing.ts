@@ -51,3 +51,10 @@ export { appContainer, egressContainer, instanceAlias } from './docker/names.js'
 // network behind. `docker network rm` fails while ANY container is still attached, and
 // every app network has the platform's neighbours on it (§4); this disconnects them.
 export { destroyAppNetwork } from './docker/networks.js'
+// Agents' rooms in Docker, on a doors' network of the test's own: `api/rooms.live.docker.test.ts` drives the API over them.
+export {
+  docker as runDocker,
+  leftOf,
+  roomsForTests,
+  type RoomsForTests,
+} from './rooms/docker/testing.js'

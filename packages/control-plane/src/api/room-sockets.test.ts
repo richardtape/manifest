@@ -5,6 +5,7 @@ import { resetDatabase } from '../db/testing.js'
 import { ensureTestUser } from '../identity/testing.js'
 import { addMember } from '../projects/index.js'
 import type { Talk } from '../runtime/index.js'
+import { scaled } from '../test-timeouts.js'
 import { mutationHeaders } from './testing.js'
 import { ROOMS_OF, withRooms, type Asker, type RoomServer } from './rooms.testing.js'
 
@@ -200,7 +201,7 @@ describe('runInRoom', () => {
         // A quarter of a second, on a busy machine: it was as long as the flood.
         expect(most).toBeLessThan(250)
       }),
-    20_000,
+    scaled(20_000),
   )
   it('closes at once, and not in 30 seconds, when the room ends as it is let in', () =>
     withOpenRoom(async (its) => {

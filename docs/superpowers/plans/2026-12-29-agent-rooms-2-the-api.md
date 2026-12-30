@@ -75,7 +75,26 @@
 
 ### Task 8: A review of the whole, as step 1's
 
+- [x] A fresh reader, on the whole of it (2026-12-30). 2 Critical, 10 Important, 6 Minor, all mended. **Commit** — `fix(rooms): what a fresh reader found, …`
+
 ## What executing this plan found
 
 - **The whole unit tier on this branch (2026-12-29, 23:41): 3667 passed, 207 files**, on a throwaway Postgres; the packages and the console pass too, once `packages/contract` is built, which a new worktree needs. It was run before Task 4: run it again before a merge. **Not run: the platform's Docker tier**, which wants 7100 stopped, and Rich's word.
-- **To move with the contract (Task 5, 7):** `getAgentBudget`'s example and the mock's fixture still say 10 USD a month.
+- **Tasks 4 to 7 (2026-12-30).** With real rooms, on a server of the tests' own (`api/rooms.live.docker.test.ts`): opened, files in and out, a program talked to over the socket, a call at the door heard, a second person waiting and let in, a revoke that closes both sockets and stops the room, and the same room taken up by another token with its files.
+- **F1, a room opened again as it stopped** woke outside the count, so that one more than allowed could run; and one opened as it was removed ran with no row. Each now asks for its place again.
+- **F2, a room that died by itself** (out of memory) held its place for up to 45 minutes. The look now asks Docker, and `getAgentRoom` does too.
+- **F3, the key in LiteLLM's log:** asked, and not there. 1.102.0 prints `/key/info?REDACTED`. `TRAPS.md` names the second place that now leans on it.
+- **Choices the design left open.** A room is its person's: a colleague sees that it is there, and may end it in their own session, as with an agent session. Program output comes as `lines`, several at once. `exit` brings the last 64 KB of standard error. `openAgentRoom` in the line wants a new Idempotency-Key at each asking.
+- **Task 8, what the reader found**, each mended with a test that was seen to fail but where it says otherwise:
+  - **C1: a program that prints short lines froze the control plane**, for 59 s with 8 MB of empty ones. Lines are put together, and the event loop has its turn between (`routes/together.ts`).
+  - **C2: rooms were known by a label that did not say whose they are**, so the live test, or a second platform on the same Docker, would have removed every real room with its files. Each is now labelled with its owner, by the database that has its row.
+  - **I1, I2:** a room could run with a key behind a row that said `stopped`, or after a restart that could not stop it. The row is written first; one that will not stop keeps its place, and is asked again at each look.
+  - **I3:** a Docker that never answers ended all looking, and could have kept the platform from starting. Its calls now fail after 3 minutes (*no test of that number*), and the start waits 30 seconds.
+  - **I4:** with Docker away most operations answered `500`. All now answer `503 ROOM_ENGINE`.
+  - **I5, for Rich to know: a room that is too large and whose last save is in doubt is kept, and refused as `ROOM_TOO_LARGE`.** The design said both that such a room is removed and that it may be the only copy.
+  - **I6:** a nearly full disk emptied the database of every room. Now of those alone that hold too much.
+  - **I7:** a token could open a room with a session it had not started, and its revoke would then not stop the room. Refused.
+  - **I8 to I10:** a socket that missed its room's end; one that took 30 seconds to close; input counted too low.
+  - **Minor:** a new door not heard after a room was made again; a removal before an opening's turn; a stranger told a project's id; the mock's differences; the door's words about itself; a test that could not fail.
+- **A control that stayed green:** the first test of C1 passed without the mending, because its reader shared the process. The one that counts is in `together.test.ts`.
+- **Found on the way, and not of this work: after the Mac was restarted the platform's edge did not start**, because `manifest-postgres` had been given its fixed address, `10.89.0.10`. Mended by hand (Postgres reconnected, the edge started), and it can happen at any restart: `manifest-postgres` wants a fixed address in `infra/compose.yaml`, or the edge one outside those that Docker gives out.
