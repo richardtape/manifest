@@ -69,3 +69,4 @@ export {
   ensureImagePulled,
 } from './docker/driver.js'
 export type { DockerDriverOptions } from './docker/driver.js'
+export * from './rooms/index.js'
