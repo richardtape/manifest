@@ -200,12 +200,15 @@ export async function createDockerRooms(
     orders: DoorOrders,
     was: Pieces,
   ): Promise<'new' | 'as-it-was'> {
-    const state = stateOf(was, spec.id)
     const at = addressesOf(was)
-    if (state === 'running' && at !== undefined) {
+    if (stateOf(was, spec.id) === 'running' && at !== undefined) {
       await makeDoor(spec, at, orders)
-      return 'as-it-was'
+      // Looked at again: one that ran out of memory is said to run for a moment longer, and would be answered as open
+      // with nobody in it. Then it is woken as any other that stopped.
+      was = await pieces(spec.id)
+      if (stateOf(was, spec.id) === 'running') return 'as-it-was'
     }
+    const state = stateOf(was, spec.id)
     if (state !== 'part') await halt(spec.id, was)
     await without(was, state === 'part' ? null : spec)
     for (const kept of VOLUMES)

@@ -282,4 +282,33 @@ describeDocker('a room’s walls', () => {
     expect((await lines).at(-1)).not.toBe('made 1200')
     expect(await linesOf(its.rooms.run('wall-b', ['echo', 'well']))).toEqual(['well'])
   })
+  // 4 GB are really used: where that fits, which scripts/rooms-gvisor.sh sees to.
+  it.runIf(process.env['MANIFEST_ROOM_TEST_MEMORY'] === '1')(
+    'past its memory it ends, by itself or whole, and nobody else does',
+    async () => {
+      // Afresh: the test before left it full of programs.
+      await its.rooms.rest('wall-a')
+      expect(await open('wall-a')).toBe('as-it-was')
+      // Really filled, and it says how far it came: a program that gives up by itself shows nothing.
+      const fill = `const all=[];for(;;){all.push(Buffer.alloc(64*1024*1024,1));console.log(all.length*64)}`
+      const one = its.rooms.run('wall-a', ['node', '-e', fill])
+      const reached: number[] = []
+      const code = await (async () => {
+        for await (const line of one.lines) reached.push(Number(line))
+        return one.closed
+      })().catch(() => null)
+      expect(reached.at(-1)).toBeGreaterThan(3_000)
+      expect(reached.at(-1)).toBeLessThanOrEqual(4_096)
+      // An ordinary container loses the program alone. Under gVisor the whole room may go with it.
+      if (its.wall === 'container') {
+        expect(code).toBe(137)
+        expect(await its.rooms.state('wall-a')).toBe('running')
+      } else expect(code).not.toBe(0)
+      expect(await linesOf(its.rooms.run('wall-b', ['echo', 'well']))).toEqual(['well'])
+      expect(await open('wall-a')).toBe('as-it-was')
+      expect(await linesOf(its.rooms.run('wall-a', ['cat', 'word.txt']))).toEqual([
+        'A-WORD-IN-A-FILE',
+      ])
+    },
+  )
 })
