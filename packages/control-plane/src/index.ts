@@ -11,7 +11,7 @@ import { loadConfig } from './config.js'
 import { createMailer } from './mail/index.js'
 import { db } from './db/index.js'
 import { createCaddyClient } from './routing/index.js'
-import { createRooms } from './rooms/index.js'
+import { createRooms, roomsOwner } from './rooms/index.js'
 import {
   createDockerDriver,
   createDockerRooms,
@@ -378,8 +378,11 @@ const rooms = createRooms({
   ...{ db, bus, ...config.rooms },
   driver: (wall) =>
     createDockerRooms({
-      engine: createEngineClient({ socketPath: config.dockerSocket }),
+      // Bounded: a Docker that hangs would end the looking, and with it every stop.
+      engine: createEngineClient({ socketPath: config.dockerSocket, timeoutMs: 180_000 }),
       wall,
+      // This platform's, by the database that has their rows: another on this Docker has rooms of its own.
+      owner: roomsOwner(config.databaseUrl),
       images: {
         door: ROOM_DOOR_IMAGE,
         database: `${SERVICE_CATALOGUE.mongo.image}@${SERVICE_CATALOGUE.mongo.digest}`,

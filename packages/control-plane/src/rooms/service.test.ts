@@ -6,7 +6,7 @@ import { actingContext, createEventBus, recentFramesFor } from '../observability
 import { createFakeRooms, RoomError, type RoomWall } from '../runtime/index.js'
 import { mintTestToken } from '../tokens/testing.js'
 import type { RoomAsk } from './keeper.js'
-import { createRooms } from './service.js'
+import { createRooms, roomsOwner } from './service.js'
 
 /** Rooms over a project that is there, with a session that lives, and what the project's record says of them. */
 const given = (
@@ -167,6 +167,37 @@ it('opens none until what ran before is known to have stopped, and tries again b
     await expect.poll(() => driver.all()).toEqual([])
     await its.stop()
   }))
+it('starts though Docker never answers, and looks again once it does', () =>
+  given(async ({ db, driver }) => {
+    let answers = () => {}
+    let asked = 0
+    const its = createRooms({
+      ...{ db, bus: createEventBus(), wall: 'container', images: {}, atOnce: 1 },
+      driver: () => {
+        asked += 1
+        return new Promise((resolve) => (answers = () => resolve(driver)))
+      },
+      ...{ log: () => {}, everyMs: 5, startsWithinMs: 20 },
+    })
+    expect(await its.start()).toBe('failed')
+    expect(() => its.atWork()).toThrow(expect.objectContaining({ code: 'ROOM_ENGINE' }))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    // The same beginning is waited for: two would each stop what the other opened.
+    expect(asked).toBe(1)
+    answers()
+    await expect.poll(() => its.wall()).toBe('container')
+    await its.stop()
+  }))
+it('names whose rooms they are by the database, and tells no secret of it', () => {
+  const [mine, again, other] = [
+    roomsOwner('postgres://a:secret@db:5432/one'),
+    roomsOwner('postgres://b:other@db:5432/one'),
+    roomsOwner('postgres://a:secret@db:5432/two'),
+  ]
+  expect(mine).toBe(again)
+  expect(mine).not.toBe(other)
+  expect(mine).toMatch(/^[0-9a-f]{12}$/)
+})
 it('keeps the reason when the wall is too weak', () =>
   given(async ({ rooms }) => {
     const its = rooms('gvisor', async () => {

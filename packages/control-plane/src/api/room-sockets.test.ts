@@ -25,18 +25,21 @@ interface Ear {
 }
 type OpenRoom = RoomServer & {
   by: Asker
+  /** What opened it. */
+  asks: Record<string, unknown>
   id: string
   connect(end: 'run' | `door${string}`, by?: Asker, headers?: Record<string, string>): Ear
 }
 const withOpenRoom = (test: (its: OpenRoom) => Promise<void>) =>
   withRooms(async (its) => {
     const by = await its.tokenOf(its.userId)
-    const { body } = await by.ask('POST', ROOMS_OF(its.projectId), await its.work(by))
+    const asks = await its.work(by)
+    const { body } = await by.ask('POST', ROOMS_OF(its.projectId), asks)
     const { id } = body.room
     await its.app.listen({ port: 0, host: '127.0.0.1' })
     const { port } = its.app.server.address() as AddressInfo
     await test({
-      ...{ ...its, by, id },
+      ...{ ...its, by, id, asks },
       connect(end, asker = by, headers) {
         const socket = new WebSocket(
           `ws://127.0.0.1:${port}/v1/agent-rooms/${id}/${end}`,
@@ -73,6 +76,10 @@ const withOpenRoom = (test: (its: OpenRoom) => Promise<void>) =>
     })
   })
 
+/** Every line it was sent, however many came together. */
+const linesIn = ({ frames }: Ear): string[] =>
+  frames.flatMap((frame) => frame.lines ?? [])
+
 /** A program that a test holds in its hand. */
 const program = (
   its: OpenRoom,
@@ -102,11 +109,10 @@ describe('runInRoom', () => {
       ear.send({ line: 'two\u2028still two' })
       ear.send({ end: true })
       expect(await ear.closed).toMatchObject({ code: 1000 })
-      expect(ear.frames).toEqual([
-        { line: 'got one' },
-        { line: 'got two\u2028still two' },
+      expect(ear.frames.filter((frame) => 'exit' in frame)).toEqual([
         { exit: 0, aside: '' },
       ])
+      expect(linesIn(ear)).toEqual(['got one', 'got two\u2028still two'])
     }))
   it('ends the program when its socket goes', () =>
     withOpenRoom(async (its) => {
@@ -164,7 +170,56 @@ describe('runInRoom', () => {
       expect(said).toBeLessThan(400)
       ear.socket.resume()
       await ear.closed
-      expect(ear.frames).toHaveLength(4_001)
+      expect(linesIn(ear)).toHaveLength(4_000)
+    }))
+  it(
+    'gives everybody else their turn while a program floods it with short lines',
+    () =>
+      withOpenRoom(async (its) => {
+        const MANY = 300_000
+        program(
+          its,
+          (async function* () {
+            for (let i = 0; i < MANY; i++) yield ''
+          })(),
+          { closed: Promise.resolve(0) },
+        )
+        let most = 0
+        let last = performance.now()
+        const clock = setInterval(() => {
+          most = Math.max(most, performance.now() - last)
+          last = performance.now()
+        }, 5)
+        const ear = its.connect('run')
+        let got = 0
+        ear.socket.on('message', () => (got += ear.frames.pop()?.lines?.length ?? 0))
+        ear.send({ command: ['x'] })
+        await ear.closed
+        clearInterval(clock)
+        expect(got).toBe(MANY)
+        // A quarter of a second, on a busy machine: it was as long as the flood.
+        expect(most).toBeLessThan(250)
+      }),
+    20_000,
+  )
+  it('closes at once, and not in 30 seconds, when the room ends as it is let in', () =>
+    withOpenRoom(async (its) => {
+      const { get } = its.deps.rooms.store
+      for (const end of ['run', 'door'] as const) {
+        let asked = 0
+        // Let past the first look, before the upgrade; it ends after the second has read that it runs.
+        its.deps.rooms.store.get = async (id) => {
+          const row = await get(id)
+          if (++asked === 3) await its.deps.rooms.atWork().keeper.rest(id)
+          return row
+        }
+        const ear = its.connect(end)
+        const began = Date.now()
+        expect((await ear.closed).code).toBe(1000)
+        expect(Date.now() - began).toBeLessThan(3_000)
+        its.deps.rooms.store.get = get
+        await its.by.ask('POST', ROOMS_OF(its.projectId), its.asks)
+      }
     }))
   it('ends a program that does not take what is written to it', () =>
     withOpenRoom(async (its) => {
@@ -201,7 +256,7 @@ describe('runInRoom', () => {
       ear.send({ command: ['x'] })
       expect((await ear.closed).code).toBe(1011)
       expect(ear.frames).toMatchObject([
-        { line: 'one' },
+        { lines: ['one'] },
         { failed: { code: 'ROOM_ENGINE' } },
       ])
       expect(JSON.stringify(ear.frames)).not.toContain('mf-room-1')
@@ -213,7 +268,7 @@ describe('runInRoom', () => {
       const [talking, silent, door] = [connect('run'), connect('run'), connect('door')]
       talking.send({ command: ['sh'] })
       talking.send({ line: 'one' })
-      await expect.poll(() => talking.frames).toEqual([{ line: 'got one' }])
+      await expect.poll(() => talking.frames).toEqual([{ lines: ['got one'] }])
       await by.ask('POST', `/v1/agent-rooms/${id}/rest`, {})
       for (const ear of [talking, silent, door])
         expect((await ear.closed).code).toBe(1000)
@@ -224,6 +279,7 @@ describe('runInRoom', () => {
 describe('watchRoomDoor', () => {
   it('sends what was missed, then each line as it comes', () =>
     withOpenRoom(async ({ connect, driver, id }) => {
+      driver.say(id, { event: 'app models' })
       driver.say(id, { model: 'a' })
       driver.say(id, { model: 'b' })
       const first = connect('door')

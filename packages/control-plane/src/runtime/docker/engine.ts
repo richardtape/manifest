@@ -127,6 +127,8 @@ export function registryAuthHeader(registryToken: string): Record<string, string
 export function createEngineClient(opts: {
   socketPath: string
   apiVersion?: string
+  /** After so long with no word of the daemon's, a call has failed. None: it waits for ever, as a build may. */
+  timeoutMs?: number
 }): EngineClient {
   const version = opts.apiVersion ?? API_VERSION
 
@@ -173,6 +175,10 @@ export function createEngineClient(opts: {
           ),
         ),
       )
+      if (opts.timeoutMs !== undefined)
+        req.setTimeout(opts.timeoutMs, () =>
+          req.destroy(new Error(`no answer in ${opts.timeoutMs} ms`)),
+        )
       if (payload !== undefined) req.write(payload)
       req.end()
     })

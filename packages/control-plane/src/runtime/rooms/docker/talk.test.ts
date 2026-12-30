@@ -215,3 +215,18 @@ it('says that a room does not run, when Docker says that its container does not'
   })
   await expect(start('gone').closed).rejects.toMatchObject({ code: 'ROOM_NOT_RUNNING' })
 })
+
+it('counts what a program has not taken, and an empty line as what keeping it costs', async () => {
+  runs = (socket) => socket.pause()
+  const one = talk(createEngineClient({ socketPath: join(dir, 'd.sock') }), 'c', ['x'])
+  for (let i = 0; i < 50_000; i++) one.write('')
+  expect(one.unsent()).toBeGreaterThan(50_000 * 100)
+  one.drop()
+})
+it('counts nothing once it was taken', async () => {
+  runs = (socket) => socket.resume()
+  const one = talk(createEngineClient({ socketPath: join(dir, 'd.sock') }), 'c', ['x'])
+  for (let i = 0; i < 1_000; i++) one.write('a line')
+  await expect.poll(() => one.unsent()).toBe(0)
+  one.drop()
+})

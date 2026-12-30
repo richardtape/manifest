@@ -73,6 +73,7 @@ const DAY = 86_400_000
 const IMAGE = 'agent'
 const CLOSE_OVER = 1000
 const CLOSE_NOT_A_MESSAGE = 4400
+const COMMAND_WITHIN_MS = 10_000
 export type MockRooms = ReturnType<typeof createMockRooms>
 
 export function createMockRooms({
@@ -248,16 +249,24 @@ export function createMockRooms({
       return { status: 200, schema: 'AgentRoomRemoved', body: { id: room.id } }
     },
     /** What a plain GET of either socket is told, and what refuses an upgrade: null when nothing does. */
-    refusal(roomId: string): MockRefusal | null {
+    refusal(roomId: string, after: string | null = null): MockRefusal | null {
       try {
+        const isId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(roomId)
+        if (!isId || (after !== null && !/^\d+$/.test(after)))
+          throw new MockRefusal(
+            400,
+            'REQUEST_INVALID',
+            isId ? 'query.after: not a number of a line' : 'params.roomId: Invalid UUID',
+          )
         running(roomId)
         return null
       } catch (error) {
         return error as MockRefusal
       }
     },
-    plainGet({ params }: Asked): never {
-      running(params['roomId']!)
+    plainGet({ params, query }: Asked & { query: URLSearchParams }): never {
+      const refused = this.refusal(params['roomId']!, query.get('after'))
+      if (refused !== null) throw refused
       throw new MockRefusal(
         426,
         'ROOM_UPGRADE_REQUIRED',
@@ -289,12 +298,18 @@ export function createMockRooms({
         else socket.close(1011, `manifest-mock built no frame: ${errors}`.slice(0, 120))
       }
       const finish = () => {
+        clearTimeout(late)
         over = ended = true
         wake()
         room.programs.delete(cut)
       }
+      const late = setTimeout(() => {
+        finish()
+        socket.close(CLOSE_NOT_A_MESSAGE, 'no command came')
+      }, COMMAND_WITHIN_MS)
+      late.unref()
       const cut = () => {
-        send({ exit: null, aside: '' })
+        if (begun) send({ exit: null, aside: '' })
         finish()
         socket.close(CLOSE_OVER, 'the room was stopped')
       }
@@ -318,6 +333,7 @@ export function createMockRooms({
         wake()
         if (said!.command === undefined) return
         begun = true
+        clearTimeout(late)
         const exit = (code: number, aside = '') => {
           if (over) return
           send({ exit: code, aside })
@@ -328,11 +344,12 @@ export function createMockRooms({
           .then(() =>
             program(said!.command!, {
               ...{ files: room.files, heard, exit, over: () => over },
-              say: (line) => send({ line }),
+              say: (line) => send({ lines: [line] }),
               ask: (line) => say(room, line),
             }),
           )
-          // A test's program that throws is said, and is no silence.
+          // One that returns without a word of its end has ended well; one that throws is said, and is no silence.
+          .then(() => exit(0))
           .catch((error: Error) => exit(1, error.stack ?? String(error)))
       })
     },

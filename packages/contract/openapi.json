@@ -708,7 +708,7 @@
           "rooms"
         ],
         "summary": "Run a program in a room, and talk with it (WebSocket)",
-        "description": "Upgrades to a WebSocket for ONE program, in a room of yours that runs. Your first message is its command; each message after is a line for its standard input, or its end. You are sent each line it prints, and then how it ended. Closing the socket ends the program. Read what you are sent: while you do not, the program is made to wait. A line of more than 16 MB breaks the talk off.",
+        "description": "Upgrades to a WebSocket for ONE program, in a room of yours that runs. Your first message is its command; each message after is a line for its standard input, or its end. You are sent the lines it prints, one or more at a time, and then how it ended. Closing the socket ends the program. Read what you are sent: while you do not, the program is made to wait. A line of more than 16 MB breaks the talk off.",
         "parameters": [
           {
             "name": "roomId",
@@ -3577,7 +3577,7 @@
             }
           },
           "default": {
-            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, AI_BACKEND_UNAVAILABLE, AI_CATALOGUE_DISABLED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_IMAGE_MISSING, ROOM_IMAGE_NOT_ALLOWED, ROOM_KEY_MISMATCH, ROOM_MODEL_NOT_HELD, ROOM_SESSION_INVALID, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
+            "description": "An error envelope; `x-manifest-errors` gives each code's meaning and remedy. This operation can answer: ADMIN_REASON_REQUIRED, AI_BACKEND_UNAVAILABLE, AI_CATALOGUE_DISABLED, CSRF_ORIGIN_REFUSED, FORBIDDEN, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, INTERNAL, NOT_FOUND, PROJECT_ARCHIVED, RATE_LIMITED, REQUEST_BODY_TOO_LARGE, REQUEST_INVALID, REQUEST_MEDIA_TYPE_UNSUPPORTED, ROOMS_NOT_OFFERED, ROOM_ENGINE, ROOM_IMAGE_MISSING, ROOM_IMAGE_NOT_ALLOWED, ROOM_KEY_MISMATCH, ROOM_MODEL_NOT_HELD, ROOM_SESSION_INVALID, ROOM_TOO_LARGE, ROOM_WALL_TOO_WEAK, UNAUTHENTICATED.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3609,6 +3609,7 @@
           "ROOM_KEY_MISMATCH",
           "ROOM_MODEL_NOT_HELD",
           "ROOM_SESSION_INVALID",
+          "ROOM_TOO_LARGE",
           "ROOM_WALL_TOO_WEAK",
           "UNAUTHENTICATED"
         ]
@@ -13996,6 +13997,7 @@
           "ROOM_OF_ANOTHER",
           "ROOM_PATH_REFUSED",
           "ROOM_SESSION_INVALID",
+          "ROOM_TOO_LARGE",
           "ROOM_UPGRADE_REQUIRED",
           "ROOM_WALL_TOO_WEAK",
           "ROUTE_NOT_FOUND",
@@ -14158,7 +14160,8 @@
           "ROOM_NOT_RUNNING": "The room is stopped, so nothing can be run or written in it. Its files are kept.",
           "ROOM_OF_ANOTHER": "A room of this id belongs to another project.",
           "ROOM_PATH_REFUSED": "A file’s path leads out of the folder it was to be written in, or is not a plain path. Nothing was written.",
-          "ROOM_SESSION_INVALID": "There is no such agent session of yours at work on this project.",
+          "ROOM_SESSION_INVALID": "There is no such agent session of yours at work on this project — or a delegated token named one that it did not start.",
+          "ROOM_TOO_LARGE": "The room holds more than one may, though what can be made again was emptied, and its last save is in doubt. It is kept as it is, since it may be the only copy.",
           "ROOM_UPGRADE_REQUIRED": "This is a WebSocket; a plain GET cannot read it.",
           "ROOM_WALL_TOO_WEAK": "This platform asks for stronger walls around a room than its machine can give, so none opens.",
           "ROUTE_NOT_FOUND": "No route has this method and path. Resource routes are under /v1/.",
@@ -23907,7 +23910,7 @@
             "maxLength": 40
           },
           "sessionId": {
-            "description": "Your live agent session on this project (`startAgentSession`): it pays for every model asked from the room.",
+            "description": "Your live agent session on this project (`startAgentSession`): it pays for every model asked from the room. A delegated token names one that it started itself.",
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
@@ -26174,13 +26177,17 @@
           {
             "type": "object",
             "properties": {
-              "line": {
-                "description": "A line of its standard output, without its end. A stranger’s words.",
-                "type": "string"
+              "lines": {
+                "description": "Lines of its standard output, in order, each without its end: one, or as many as there were. A stranger’s words.",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [
-              "line"
+              "lines"
             ],
             "additionalProperties": false
           },
@@ -27630,8 +27637,13 @@
     },
     "ROOM_SESSION_INVALID": {
       "status": 409,
-      "summary": "There is no such agent session of yours at work on this project.",
-      "remedy": "Start one (`startAgentSession`), and give its id and its key."
+      "summary": "There is no such agent session of yours at work on this project — or a delegated token named one that it did not start.",
+      "remedy": "Start one (`startAgentSession`) with this same credential, and give its id and its key."
+    },
+    "ROOM_TOO_LARGE": {
+      "status": 409,
+      "summary": "The room holds more than one may, though what can be made again was emptied, and its last save is in doubt. It is kept as it is, since it may be the only copy.",
+      "remedy": "If the save did land, or the work may be lost, say so (`setAgentRoom` with `inDoubt: false`) and open it again: it then begins anew, with nothing in it."
     },
     "ROOM_UPGRADE_REQUIRED": {
       "status": 426,

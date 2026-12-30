@@ -98,7 +98,7 @@ describeDocker('agents’ rooms, over the API and in Docker', () => {
         })
         expect(put, put.text).toMatchObject({ status: 200, body: { written: 1 } })
         expect(await run(id, ann, ['cat', 'src/a.txt'])).toEqual([
-          { line: text },
+          { lines: [text] },
           { exit: 0, aside: '' },
         ])
         expect(await run(id, ann, ['sh', '-c', 'echo oh >&2; exit 3'])).toEqual([
@@ -112,10 +112,10 @@ describeDocker('agents’ rooms, over the API and in Docker', () => {
         program.say({ line: 'hello' })
         await expect
           .poll(() => program.frames, { timeout: 10_000 })
-          .toEqual([{ line: 'got hello' }])
+          .toEqual([{ lines: ['got hello'] }])
         const asks = `fetch('http://door:4100/v1/chat/completions',{method:'POST',body:JSON.stringify({model:'${String(hers['agentModel'])}',messages:[{role:'user',content:'WORDS'}]})}).then(r=>console.log(r.status))`
         expect(await run(id, ann, ['node', '-e', asks])).toMatchObject([
-          { line: '200' },
+          { lines: ['200'] },
           { exit: 0 },
         ])
         await expect
@@ -152,7 +152,7 @@ describeDocker('agents’ rooms, over the API and in Docker', () => {
           ...(await server.work(next, 'hers')),
         })
         expect(again.body).toMatchObject({ state: 'as-it-was', room: { id } })
-        expect((await run(id, next, ['cat', 'src/a.txt']))[0]).toEqual({ line: text })
+        expect((await run(id, next, ['cat', 'src/a.txt']))[0]).toEqual({ lines: [text] })
         await deps.rooms.idle()
         await deps.rooms.stop()
       },

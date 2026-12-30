@@ -3,8 +3,9 @@ import { describeDocker } from '../../docker/docker-tier.js'
 import { KEY, linesOf, ORDERS, read, roomContract } from '../contract.js'
 import type { DoorLine, RoomSpec } from '../room-driver.js'
 import { putFiles } from './files.js'
-import { containerOf } from './names.js'
-import { docker, leftOf, roomsForTests, type RoomsForTests } from './testing.js'
+import { containerOf, ROOM_DOOR_IMAGE } from './names.js'
+import { createDockerRooms } from './driver.js'
+import { DATABASE, docker, leftOf, roomsForTests, type RoomsForTests } from './testing.js'
 
 describeDocker('rooms in Docker', () => {
   let its: RoomsForTests
@@ -33,6 +34,17 @@ describeDocker('rooms in Docker', () => {
     ])
     expect(both.sort()).toEqual(['as-it-was', 'new'])
     expect((await leftOf('one')).length).toBe(3 + 6 + 1)
+  })
+  it('sees its own rooms alone: another platform on this Docker keeps its own', async () => {
+    const other = await createDockerRooms({
+      ...{ engine: its.engine, wall: its.wall, doors: its.doors },
+      ...{ owner: 'another', images: { door: ROOM_DOOR_IMAGE, database: DATABASE } },
+    })
+    expect((await its.rooms.all()).map(({ id }) => id)).toContain('one')
+    expect(await other.all()).toEqual([])
+    expect(await other.state('one')).toBe('gone')
+    await other.remove('one')
+    expect(await its.rooms.state('one')).toBe('running')
   })
   it('leads out by the door alone: the agent’s model, the app’s, and the mirror', async () => {
     const heard: DoorLine[] = []
@@ -112,6 +124,8 @@ describeDocker('rooms in Docker', () => {
       'manifest.room=half',
       '--label',
       'manifest.room.project=p1',
+      '--label',
+      `manifest.room.owner=${its.owner}`,
       'mf-room-half-work',
     ])
     expect(await its.rooms.state('half')).toBe('part')

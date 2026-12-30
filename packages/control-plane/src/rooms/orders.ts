@@ -56,6 +56,8 @@ export async function ordersFor(
   asked: {
     projectId: string
     userId: string
+    /** The token that asks; null for a person in their own session. */
+    tokenId: string | null
     session: AgentSessionRow | undefined
     key: string
     agentModel: string
@@ -70,12 +72,14 @@ export async function ordersFor(
     session === undefined ||
     session.projectId !== asked.projectId ||
     session.userId !== asked.userId ||
+    // Else the token could be revoked, and the room it opened would go on with another's key.
+    (asked.tokenId !== null && session.requestedByToken !== asked.tokenId) ||
     sessionState(session) !== 'active'
   )
     throw new RoomOrderError(
       'ROOM_SESSION_INVALID',
       'there is no such agent session of yours at work on this project',
-      'Start one with startAgentSession, and give its id and its key.',
+      'Start one with startAgentSession, with this same credential, and give its id and its key.',
     )
   if (!session.models.includes(agentModel))
     throw new RoomOrderError(

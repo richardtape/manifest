@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { DoorOrders, RoomDriver } from '../runtime/index.js'
+import { RoomError, type DoorOrders, type RoomDriver } from '../runtime/index.js'
 import { createLine } from './line.js'
 import type { Ends } from './ends.js'
 import type { RoomRow, RoomStore } from './store.js'
@@ -93,6 +93,8 @@ export function createKeeper({
   const used = new Map<string, number>()
   /** How to stop hearing each one's door. A call there is use, whether or not anybody watches: a model that thinks. */
   const heard = new Map<string, () => void>()
+  /** Those that should have stopped and may still run: asked again at each look, and their places held until then. */
+  const undone = new Set<string>()
   /** One thing at a time for each room, so that nothing is stopped as it opens. */
   const turns = new Map<string, Promise<unknown>>()
   function inTurn<T>(id: string, what: () => Promise<T>): Promise<T> {
@@ -105,11 +107,18 @@ export function createKeeper({
   }
   const lastUse = (row: RoomRow) => used.get(row.id) ?? row.lastUsedAt.getTime()
 
+  function unheard(id: string) {
+    heard.get(id)?.()
+    heard.delete(id)
+  }
   async function stop(row: RoomRow, why: RoomEnd, more: Partial<RoomRow> = {}) {
+    // Until it is known to have stopped it has its place, and is asked again.
+    undone.add(row.id)
     await driver.rest(row.id)
     await store.change(row.id, {
       ...{ state: 'stopped', lastUsedAt: new Date(lastUse(row)), ...more },
     })
+    undone.delete(row.id)
     taken.delete(row.id)
     used.delete(row.id)
     ended(row, 'stopped', why)
@@ -118,10 +127,10 @@ export function createKeeper({
     // Its row last: a removal that failed is found again by it.
     await driver.remove(row.id)
     await store.drop(row.id)
+    undone.delete(row.id)
     taken.delete(row.id)
     used.delete(row.id)
-    heard.get(row.id)?.()
-    heard.delete(row.id)
+    unheard(row.id)
     line.leave(row.id)
     ended(row, 'removed', why)
   }
@@ -139,11 +148,40 @@ export function createKeeper({
     const spec = { id: row.id, projectId: row.projectId, image: ask.image.digest }
     if (row.heavy) {
       await driver.lighten(row.id)
-      // Still too large: the work begins again from what was saved.
-      if ((await driver.used(row.id)) > limits.mostBytes) await driver.remove(row.id)
+      if ((await driver.used(row.id)) > limits.mostBytes) {
+        // It may be the only copy: whoever saves the work says first that it is not.
+        if (row.inDoubt)
+          throw new RoomError(
+            'ROOM_TOO_LARGE',
+            'this room holds more than one may, and its last save is in doubt',
+            'It is kept as it is. Say that the save is no longer in doubt, and it begins again from what was saved.',
+          )
+        // The work begins again from what was saved.
+        await driver.remove(row.id)
+        unheard(row.id)
+      }
       await store.change(row.id, { heavy: false })
     }
-    const state = await driver.open(spec, ask.orders)
+    const ran = row.state === 'running'
+    // Written first: one that runs, and whose row says that it does not, is stopped by nobody.
+    await store.change(row.id, {
+      ...{ state: 'running', image: ask.image.name, sessionId: ask.sessionId },
+      lastUsedAt: new Date(now()),
+    })
+    let state: 'new' | 'as-it-was'
+    try {
+      state = await driver.open(spec, ask.orders)
+    } catch (error) {
+      // One that ran goes on running, and only its door was to be made again.
+      if (!ran) {
+        undone.add(row.id)
+        await driver.rest(row.id)
+        await store.change(row.id, { state: 'stopped' })
+        undone.delete(row.id)
+      }
+      throw error
+    }
+    undone.delete(row.id)
     used.set(row.id, now())
     // Not before it opened: a door that this process has not opened says nothing to anybody.
     if (!heard.has(row.id))
@@ -151,11 +189,7 @@ export function createKeeper({
         row.id,
         driver.door(row.id, Number.MAX_SAFE_INTEGER, () => touch(row.id)),
       )
-    await store.change(row.id, {
-      ...{ state: 'running', image: ask.image.name, sessionId: ask.sessionId },
-      lastUsedAt: new Date(now()),
-    })
-    if (row.state !== 'running') opened({ ...row, image: ask.image.name }, state)
+    if (!ran) opened({ ...row, image: ask.image.name }, state)
     return state
   }
   /** Somebody used it: a line in or out of a program, or a call at its door. */
@@ -197,12 +231,16 @@ export function createKeeper({
               ...{ heavy: false, inDoubt: false },
               ...{ lastUsedAt: new Date(now()), createdAt: new Date(now()) },
             })
-          return await inTurn(id, async () => {
-            const row = (await store.get(id))!
-            return { id, state: await begin(row, ask) }
+          const state = await inTurn(id, async () => {
+            const row = await store.get(id)
+            return row === undefined ? null : begin(row, ask)
           })
-        } catch (error) {
+          if (state !== null) return { id, state }
+          // Removed while this waited its turn.
           taken.delete(id)
+          return this.open(ask)
+        } catch (error) {
+          if (!undone.has(id)) taken.delete(id)
           throw error
         }
       }
@@ -219,7 +257,7 @@ export function createKeeper({
     rest: (id: string, why: RoomEnd = 'asked') =>
       inTurn(id, async () => {
         const row = await store.get(id)
-        if (row?.state === 'running') await stop(row, why)
+        if (row?.state === 'running' || (row && undone.has(id))) await stop(row, why)
       }),
     remove: (id: string, why: RoomEnd = 'asked') =>
       inTurn(id, async () => {
@@ -257,7 +295,12 @@ export function createKeeper({
       if (full) log('[rooms] the disk is nearly full: every room is stopped')
       await each(running, async (row) => {
         if (row.state !== 'running') return
-        if (full) return stop(row, 'disk-full', { heavy: true })
+        if (undone.has(row.id)) return stop(row, 'by-itself')
+        if (full) {
+          // Its own part in it alone makes one lighter: another's database is not emptied for that.
+          const its = await driver.used(row.id).catch(() => 0)
+          return stop(row, 'disk-full', { heavy: its > limits.mostBytes })
+        }
         // It holds a place, and its door a key, that others wait for.
         if ((await driver.state(row.id)) !== 'running') return stop(row, 'by-itself')
         if (now() - lastUse(row) >= limits.idleMs) return stop(row, 'idle')
@@ -293,10 +336,13 @@ export function createKeeper({
           .map(({ id }) => id),
       )
       const rows = await store.all()
-      await each(
-        rows.filter(({ id, state }) => state === 'running' || runs.has(id)),
-        (row) => stop(row, 'restart'),
-      )
+      const were = rows.filter(({ id, state }) => state === 'running' || runs.has(id))
+      // Held from here: one that cannot be stopped keeps its place, and is asked again at each look.
+      for (const { id, userId } of were) taken.set(id, userId)
+      await each(were, async (row) => {
+        if (row.state !== 'running') await store.change(row.id, { state: 'running' })
+        await stop(row, 'restart')
+      })
       for (const { id } of rows) runs.delete(id)
       // Known to nobody: `tidy` takes them away.
       for (const id of runs)

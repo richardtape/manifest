@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { agentOf, databaseOf, doorOf } from './specs.js'
 
-const spec = { id: 'r1', projectId: 'p1', image: 'sha256:agent' }
+const spec = {
+  id: 'r1',
+  projectId: 'p1',
+  owner: 'o1',
+  image: 'sha256:agent',
+}
 const at = { agent: '10.98.1.2', door: '10.98.1.3', database: '10.98.1.4' }
 const outside = { network: 'doors', model: '10.99.0.2:4000', mirror: '10.99.0.3:4873' }
 const MB = 1024 * 1024

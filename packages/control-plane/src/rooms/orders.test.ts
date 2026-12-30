@@ -61,6 +61,7 @@ describe('what the app being tried may ask', () => {
 
 describe('the orders of a door', () => {
   const session = {
+    requestedByToken: 't1',
     ...{ id: 's1', projectId: 'p1', userId: 'u1', models: ['builder', 'campus'] },
     ...{ endedAt: null, expiresAt: new Date(Date.now() + 60_000) },
   } as AgentSessionRow
@@ -68,6 +69,7 @@ describe('the orders of a door', () => {
     ...{
       projectId: 'p1',
       userId: 'u1',
+      tokenId: 't1',
       session,
       key: 'sk-its-own',
       agentModel: 'builder',
@@ -85,11 +87,18 @@ describe('the orders of a door', () => {
   it.each<
     [
       string,
-      { projectId?: string; userId?: string; session?: AgentSessionRow | undefined },
+      {
+        projectId?: string
+        userId?: string
+        tokenId?: string
+        session?: AgentSessionRow | undefined
+      },
     ]
   >([
     ['of another project', { projectId: 'p2' }],
     ['of another person', { userId: 'u2' }],
+    // Its own could then be revoked, and the room go on with the other's key.
+    ['that another token of theirs started', { tokenId: 't2' }],
     ['that ended', { session: { ...session, endedAt: new Date() } }],
     ['that ran out', { session: { ...session, expiresAt: new Date(0) } }],
     ['that is not there', { session: undefined }],
@@ -121,6 +130,11 @@ describe('the orders of a door', () => {
     // 0: nothing answered.
     for (const status of [0, 401, 503])
       await expect(ordersFor(answers(status), asked)).rejects.toBeInstanceOf(AiError)
+  })
+  it('takes any session of theirs from the person themselves', async () => {
+    expect(
+      await ordersFor(gateway('mf-agent-s1'), { ...asked, tokenId: null }),
+    ).toMatchObject({ agentModel: 'builder' })
   })
   it('refuses a model for the agent that the session does not hold', async () => {
     await expect(

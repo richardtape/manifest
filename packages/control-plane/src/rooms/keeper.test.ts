@@ -96,6 +96,35 @@ describe('who has a room', () => {
     driver.open = open
     expect(await keeper.open(ask('bob'))).toMatchObject({ state: 'new' })
   })
+  it('leaves none that runs with a key behind a row that says it is stopped, whatever failed', async () => {
+    keeper = again(1)
+    const { change } = store
+    store.change = (id, to) =>
+      to.state === 'running' ? Promise.reject(new Error('blip')) : change(id, to)
+    await expect(keeper.open(ask('ann'))).rejects.toThrow('blip')
+    store.change = change
+    expect((await driver.all()).filter(({ state }) => state === 'running')).toEqual([])
+    // It opened, and then said that it had not; and would not be stopped either.
+    const { open, rest } = driver
+    driver.open = async (...of) => {
+      await open(...of)
+      throw new Error('late')
+    }
+    driver.rest = () => Promise.reject(new Error('stuck'))
+    await expect(keeper.open(ask('ann'))).rejects.toThrow('stuck')
+    Object.assign(driver, { open, rest })
+    expect(await keeper.open(ask('bob'))).toMatchObject({ state: 'waiting' })
+    await keeper.look()
+    expect((await driver.all()).filter(({ state }) => state === 'running')).toEqual([])
+    expect(await keeper.open(ask('bob'))).toMatchObject({ state: 'new' })
+  })
+  it('opens again one that is removed before its turn came', async () => {
+    const id = await idOf(keeper.open(ask('ann')))
+    await keeper.rest(id)
+    const [, once] = await Promise.all([keeper.remove(id), keeper.open(ask('ann'))])
+    expect(once.state).toBe('new')
+    expect((await store.all()).map((row) => row.id)).toEqual([once.id])
+  })
   it('has everybody wait while too little is free', async () => {
     const free = driver.free
     driver.free = async () => ({ bytes: 19 * GB, files: 1e6 })
@@ -186,6 +215,34 @@ describe('when it stops', () => {
     driver.lighten = async () => {}
     expect(await keeper.open(ask('ann'))).toEqual({ id, state: 'new' })
   })
+  it('and hears the door of the one that was made again', async () => {
+    const id = await idOf(keeper.open(ask('ann')))
+    driver.holds.set(id, 5 * GB)
+    await keeper.look()
+    driver.lighten = async () => {}
+    await keeper.open(ask('ann'))
+    driver.holds.delete(id)
+    clock += 44 * MINUTE
+    driver.say(id, { status: 200 })
+    clock += 44 * MINUTE
+    await keeper.look()
+    expect(await driver.state(id)).toBe('running')
+  })
+  it('but never when its last save is in doubt: it may be the only copy', async () => {
+    const id = await idOf(keeper.open(ask('ann')))
+    await driver.put(id, 'workspace', [{ path: 'a', bytes: Buffer.from('a') }])
+    await keeper.doubt(id, true)
+    driver.holds.set(id, 5 * GB)
+    await keeper.look()
+    driver.lighten = async () => {}
+    await expect(keeper.open(ask('ann'))).rejects.toMatchObject({
+      code: 'ROOM_TOO_LARGE',
+    })
+    expect(await driver.state(id)).toBe('stopped')
+    // Its place is given back, and it can be begun again once it is no more in doubt.
+    await keeper.doubt(id, false)
+    expect(await keeper.open(ask('ann'))).toEqual({ id, state: 'new' })
+  })
   it.each([
     ['bytes', { bytes: 4 * GB, files: 1e6 }],
     ['files', { bytes: 90 * GB, files: 500 }],
@@ -197,6 +254,8 @@ describe('when it stops', () => {
       driver.free = async () => free
       await keeper.look()
       expect(ends).toEqual(['ann stopped disk-full', 'bob stopped disk-full'])
+      // Neither held too much, so nothing of theirs is emptied.
+      expect((await store.all()).map(({ heavy }) => heavy)).toEqual([false, false])
     },
   )
   it('when it ended by itself, so that its place is given back', async () => {
@@ -294,4 +353,18 @@ it('after a restart: what ran is stopped, found by its row, and wakes', async ()
   expect((await driver.all()).map(({ state }) => state)).toEqual(['stopped', 'stopped'])
   expect(driver.orders(id)).toBeNull()
   expect(await next.open(ask('ann'))).toEqual({ id, state: 'as-it-was' })
+})
+
+it('after a restart: one that will not stop keeps its place, and is asked again at each look', async () => {
+  const id = await idOf(keeper.open(ask('ann')))
+  const { rest } = driver
+  driver.rest = () => Promise.reject(new Error('stuck'))
+  const next = again(1)
+  await next.boot()
+  expect(said.join()).toContain('stuck')
+  expect(await next.open(ask('bob'))).toMatchObject({ state: 'waiting' })
+  driver.rest = rest
+  await next.look()
+  expect(await driver.state(id)).toBe('stopped')
+  expect(await next.open(ask('bob'))).toMatchObject({ state: 'new' })
 })

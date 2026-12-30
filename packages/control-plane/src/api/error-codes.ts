@@ -893,14 +893,19 @@ export const ERROR_CODES = {
     'A file’s path leads out of the folder it was to be written in, or is not a plain path. Nothing was written.',
     'Give a path within that folder, with no `..` and no leading `/`.',
   ),
+  ROOM_TOO_LARGE: room(
+    409,
+    'The room holds more than one may, though what can be made again was emptied, and its last save is in doubt. It is kept as it is, since it may be the only copy.',
+    'If the save did land, or the work may be lost, say so (`setAgentRoom` with `inDoubt: false`) and open it again: it then begins anew, with nothing in it.',
+  ),
   ROOM_OF_ANOTHER: room(
     409,
     'A room of this id belongs to another project.',
     'Open a room for your own work (`openAgentRoom`).',
   ),
   ROOM_SESSION_INVALID: order(
-    'There is no such agent session of yours at work on this project.',
-    'Start one (`startAgentSession`), and give its id and its key.',
+    'There is no such agent session of yours at work on this project — or a delegated token named one that it did not start.',
+    'Start one (`startAgentSession`) with this same credential, and give its id and its key.',
   ),
   ROOM_KEY_MISMATCH: order(
     'The key is not the one of the agent session that was named.',

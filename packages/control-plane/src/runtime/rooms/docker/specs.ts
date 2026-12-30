@@ -1,4 +1,4 @@
-import type { RoomSpec, RoomWall } from '../room-driver.js'
+import type { RoomWall } from '../room-driver.js'
 import {
   containerOf,
   labelsOf,
@@ -7,6 +7,7 @@ import {
   volumeOf,
   type Kept,
   type Part,
+  type Owned,
 } from './names.js'
 
 const MB = 1024 * 1024
@@ -46,7 +47,7 @@ export const AGENT = 1001
 const agents = `,exec,uid=${AGENT},gid=${AGENT},mode=0700`
 
 function container(
-  spec: RoomSpec,
+  spec: Owned,
   part: Part,
   wall: RoomWall,
   body: Record<string, unknown>,
@@ -88,7 +89,7 @@ const inRoom = (id: string, address: string) => ({
  * The agent's: its image's own command keeps it up. What it may write is `/workspace`, `/sessions`, and two folders in
  * memory. `/job` it can only read, whoever it becomes.
  */
-export const agentOf = (spec: RoomSpec, at: Addresses, wall: RoomWall) =>
+export const agentOf = (spec: Owned, at: Addresses, wall: RoomWall) =>
   container(
     spec,
     'agent',
@@ -109,7 +110,7 @@ export const agentOf = (spec: RoomSpec, at: Addresses, wall: RoomWall) =>
 
 /** On the doors' network first: the room's is joined before it starts. No key is in here. */
 export const doorOf = (
-  spec: RoomSpec,
+  spec: Owned,
   at: Addresses,
   wall: RoomWall,
   { image, outside, missing }: { image: string; outside: Outside; missing: number },
@@ -135,7 +136,7 @@ export const doorOf = (
 
 /** Empty but for what the app that is tried puts there, and reached from its own room alone. */
 export const databaseOf = (
-  spec: RoomSpec,
+  spec: Owned,
   at: Addresses,
   wall: RoomWall,
   { image }: { image: string },

@@ -91,7 +91,7 @@ describe('the mock’s rooms', () => {
     talk.send({ end: true })
     expect(await talk.closed).toBe(1000)
     expect(talk.frames).toEqual([
-      { line: 'agent: hello' },
+      { lines: ['agent: hello'] },
       { exit: 3, aside: 'a word aside' },
     ])
     const door = connect(`${at}/door?after=0`)
@@ -139,22 +139,36 @@ describe('the mock’s rooms', () => {
     expect((await off.ask('GET', ROOMS)).code).toBe('ROOMS_NOT_OFFERED')
     const nobody = connect(`/v1/agent-rooms/${crypto.randomUUID()}/run`, {})
     expect(await nobody.refused).toBe(401)
+    const { room } = (await ask('POST', ROOMS, WORK)).body
+    expect(await connect(`/v1/agent-rooms/${room.id}/door?after=x`).refused).toBe(400)
+    expect((await ask('GET', '/v1/agent-rooms/nonsense/run')).code).toBe(
+      'REQUEST_INVALID',
+    )
   })
   it('end a program that is running with its room, and close for what is no message', async () => {
     let over: (() => boolean) | undefined
     const { ask, connect } = await serve({
-      roomProgram: (_command, io) => void (over = io.over),
+      // It goes on until its room ends.
+      roomProgram: async (_command, io) => {
+        over = io.over
+        for await (const line of io.heard) io.say(line)
+      },
     })
     const { room } = (await ask('POST', ROOMS, WORK)).body
     const [talk, bad] = [0, 1].map(() => connect(`/v1/agent-rooms/${room.id}/run`))
     bad!.send({ line: 'before any command' })
     expect(await bad!.closed).toBe(4400)
+    const silent = connect(`/v1/agent-rooms/${room.id}/run`)
+    await new Promise((resolve) => silent.socket.once('open', resolve))
     talk!.send({ command: ['x'] })
     await expect.poll(() => over?.()).toBe(false)
     await ask('POST', `/v1/agent-rooms/${room.id}/rest`, {})
     expect(await talk!.closed).toBe(1000)
     expect(talk!.frames).toEqual([{ exit: null, aside: '' }])
     expect(over!()).toBe(true)
+    // Nothing ran there, so nothing is said to have ended.
+    expect(await silent.closed).toBe(1000)
+    expect(silent.frames).toEqual([])
   })
   it('say what a test’s program threw, and are no silence', async () => {
     const { ask, connect } = await serve({

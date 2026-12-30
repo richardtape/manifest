@@ -1,6 +1,5 @@
 import type { EngineClient } from '../../docker/engine.js'
-import type { RoomSpec } from '../room-driver.js'
-import { labelsOf, networkOf } from './names.js'
+import { labelsOf, networkOf, type Owned } from './names.js'
 import type { Addresses, Outside } from './specs.js'
 
 /**
@@ -28,10 +27,7 @@ interface Network {
  * The room's own network, on a subnet we name: Docker shares out few by itself, and this machine has used most of them.
  * Another room may take the same one between our look and our asking, so a refusal of it is asked again with the next.
  */
-export async function makeNetwork(
-  engine: EngineClient,
-  spec: RoomSpec,
-): Promise<Addresses> {
+export async function makeNetwork(engine: EngineClient, spec: Owned): Promise<Addresses> {
   for (let tries = 0; ; tries++) {
     const all = (await engine.get<Network[]>('/networks')) ?? []
     const used = new Set(

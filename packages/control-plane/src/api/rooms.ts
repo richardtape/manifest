@@ -13,14 +13,20 @@ export async function roomFor(
   roomId: string,
   to: 'read' | 'work' | 'end',
 ): Promise<{ row: RoomRow; its: RoomsAtWork }> {
+  const none = () => new AuthorizationError('NOT_FOUND', `no room '${roomId}'`)
   const row = await deps.rooms.store.get(roomId)
-  if (row === undefined) throw new AuthorizationError('NOT_FOUND', `no room '${roomId}'`)
+  if (row === undefined) throw none()
   await assertCapability(
     deps.db,
     actor,
     row.projectId,
     to === 'read' ? 'project:read' : 'agent:room',
-  )
+  ).catch((error: unknown) => {
+    // The same words whether it is not there or not theirs, and not the project's id, which they did not know.
+    throw error instanceof AuthorizationError && error.code === 'NOT_FOUND'
+      ? none()
+      : error
+  })
   const theirs = row.userId === actor.userId
   if (!theirs && (to === 'work' || (to === 'end' && actor.credential === 'token')))
     throw new AuthorizationError(

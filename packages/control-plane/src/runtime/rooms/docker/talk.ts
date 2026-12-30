@@ -7,6 +7,8 @@ import { frames } from './frames.js'
 
 /** The last of what a program says beside its lines: for our log, and never whole. */
 const MOST_ASIDE = 64 * 1024
+/** What a line that waits costs in memory, however short it is. */
+const A_LINE = 200
 /** In the program's environment, so that it is found again when its talk has gone. */
 const MARK = 'MANIFEST_TALK'
 
@@ -45,6 +47,10 @@ export function talk(
   let ending = false
   const aside = new Tail(MOST_ASIDE)
   const waiting: Buffer[] = []
+  /** What it was given and has not taken, and what keeping each line costs us beside its bytes. */
+  let unsent = 0
+  const send = (to: Socket, bytes: Buffer) =>
+    to.write(bytes, () => (unsent -= bytes.length + A_LINE))
   let settle!: { resolve(code: number | null): void; reject(error: Error): void }
   const closed = new Promise<number | null>((resolve, reject) => {
     settle = { resolve, reject }
@@ -129,7 +135,7 @@ export function talk(
         })
     })
     if (handed.head.length > 0) data(handed.head)
-    for (const bytes of waiting.splice(0)) socket.write(bytes)
+    for (const bytes of waiting.splice(0)) send(socket, bytes)
     if (ending) socket.end()
   }
   start().catch((error: Error) =>
@@ -140,8 +146,9 @@ export function talk(
     write(line) {
       if (over || ending) return
       const bytes = Buffer.from(`${line}\n`)
+      unsent += bytes.length + A_LINE
       if (socket === undefined) waiting.push(bytes)
-      else socket.write(bytes)
+      else send(socket, bytes)
     },
     lines,
     closed,
@@ -152,8 +159,6 @@ export function talk(
     drop: () => stop(),
     aside: () => aside.text(),
     held: () => lines.held,
-    unsent: () =>
-      waiting.reduce((all, { length }) => all + length, 0) +
-      (socket?.writableLength ?? 0),
+    unsent: () => unsent,
   }
 }

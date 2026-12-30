@@ -96,7 +96,7 @@ export async function freeFor(
 export async function withoutPackages(
   engine: EngineClient,
   image: string,
-  spec: { id: string; projectId: string },
+  spec: { id: string; projectId: string; owner: string },
 ): Promise<void> {
   await once(engine, image, ['sh', '-c', LIGHTER], {
     ...{ user: String(AGENT), volume: volumeOf(spec.id, 'work'), labels: labelsOf(spec) },

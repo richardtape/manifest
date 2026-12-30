@@ -80,6 +80,7 @@ export const roomRoutes = [
       'FORBIDDEN',
       'ROOM_IMAGE_NOT_ALLOWED',
       'ROOM_IMAGE_MISSING',
+      'ROOM_TOO_LARGE',
       'ROOM_SESSION_INVALID',
       'ROOM_KEY_MISMATCH',
       'ROOM_MODEL_NOT_HELD',
@@ -118,6 +119,7 @@ export const roomRoutes = [
         )
       const orders = await ordersFor(deps.llm, {
         ...{ projectId, userId: actor.userId },
+        tokenId: actor.credential === 'token' ? actor.tokenId : null,
         session: await agentSessionById(deps.db, body.sessionId),
         ...{ key: body.key, agentModel: body.agentModel, said: body.level },
         floor: await classificationFloor(deps.db, projectId),

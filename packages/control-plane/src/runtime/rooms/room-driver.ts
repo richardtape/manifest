@@ -98,6 +98,7 @@ export type RoomErrorCode =
   | 'ROOM_ENGINE'
   | 'ROOMS_NOT_OFFERED'
   | 'ROOM_IMAGE_NOT_ALLOWED'
+  | 'ROOM_TOO_LARGE'
 
 export class RoomError extends Error {
   constructor(

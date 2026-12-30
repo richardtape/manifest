@@ -24,6 +24,7 @@ import {
   VOLUMES,
   volumeOf,
   wholeOf,
+  type Owned,
   type Part,
 } from './names.js'
 import { DOORS, doorsNetwork, makeNetwork, type DoorsNetwork } from './network.js'
@@ -46,13 +47,15 @@ export interface DockerRoomsOptions {
   /** The wall that is asked for. One that Docker cannot give is refused here, and never weakened. */
   wall: RoomWall
   images: Images
+  /** Whose rooms these are. It sees and touches no other's, on a Docker that several share. */
+  owner: string
   doors?: DoorsNetwork
 }
 
 export async function createDockerRooms(
   options: DockerRoomsOptions,
 ): Promise<RoomDriver> {
-  const { engine, wall, images, doors = DOORS } = options
+  const { engine, wall, images, owner, doors = DOORS } = options
   if (wall === 'gvisor') {
     const info = await engine.get<{ Runtimes?: Record<string, unknown> }>('/info')
     if (info?.Runtimes?.['runsc'] === undefined)
@@ -78,9 +81,11 @@ export async function createDockerRooms(
   }
   async function pieces(id?: string): Promise<Pieces> {
     const [containers, volumes, networks] = await Promise.all([
-      engine.get<Pieces['containers']>(`/containers/json?all=1&${labelled(id)}`),
-      engine.get<{ Volumes: Pieces['volumes'] | null }>(`/volumes?${labelled(id)}`),
-      engine.get<Pieces['networks']>(`/networks?${labelled(id)}`),
+      engine.get<Pieces['containers']>(`/containers/json?all=1&${labelled(owner, id)}`),
+      engine.get<{ Volumes: Pieces['volumes'] | null }>(
+        `/volumes?${labelled(owner, id)}`,
+      ),
+      engine.get<Pieces['networks']>(`/networks?${labelled(owner, id)}`),
     ])
     return {
       containers: containers ?? [],
@@ -148,7 +153,7 @@ export async function createDockerRooms(
     )
   }
   /** In place of the last one, and it goes on counting names from there. */
-  async function makeDoor(spec: RoomSpec, at: Addresses, orders: DoorOrders) {
+  async function makeDoor(spec: Owned, at: Addresses, orders: DoorOrders) {
     const outside = await doorsNetwork(engine, doors)
     const door = containerOf(spec.id, 'door')
     reaches.get(spec.id)?.destroy()
@@ -196,7 +201,7 @@ export async function createDockerRooms(
     )
 
   async function open(
-    spec: RoomSpec,
+    spec: Owned,
     orders: DoorOrders,
     was: Pieces,
   ): Promise<'new' | 'as-it-was'> {
@@ -249,7 +254,7 @@ export async function createDockerRooms(
       plain(hint) || 'Docker’s own words. `make doctor` checks it.',
     )
   }
-  const thrown = (error: unknown) => {
+  const thrown = (error: unknown): never => {
     throw fault(error)
   }
   const agent = (id: string) => containerOf(known(id), 'agent')
@@ -275,7 +280,7 @@ export async function createDockerRooms(
             'Each piece of work has a room of its own.',
           )
         try {
-          return await open(spec, orders, was)
+          return await open({ ...spec, owner }, orders, was)
         } catch (error) {
           // One that ran goes on running, without a door: only that was being made again.
           if (stateOf(was, spec.id) !== 'running') {
@@ -317,16 +322,16 @@ export async function createDockerRooms(
           })
           door.write(`${JSON.stringify({ appModels })}\n`)
         })
-      }),
-    state: async (id) => stateOf(await pieces(known(id)), id),
+      }).catch(thrown),
+    state: async (id) => stateOf(await pieces(known(id)).catch(thrown), id),
     async put(id, where, files) {
-      await mustRun(id)
+      await mustRun(id).catch(thrown)
       if (files.length > 0) await putFiles(engine, agent(id), where, files).catch(thrown)
     },
     run: (id, command) => talk(engine, agent(id), command, { cwd: '/workspace' }),
     door: (id, after, on) => said.get(known(id))?.listen(after, on) ?? (() => {}),
-    used: (id) => usedBy(engine, known(id)),
-    free: () => freeFor(engine, images.door),
+    used: (id) => usedBy(engine, known(id)).catch(thrown),
+    free: () => freeFor(engine, images.door).catch(thrown),
     lighten: (id) =>
       alone(known(id), async () => {
         const its = await pieces(id)
@@ -338,7 +343,7 @@ export async function createDockerRooms(
           await engine.del(`/containers/${containerOf(id, part)}?force=true&v=true`)
         for (const kept of ['db', 'dbconf'] as const)
           await engine.del(`/volumes/${volumeOf(id, kept)}?force=true`)
-        await withoutPackages(engine, images.door, { id, projectId })
+        await withoutPackages(engine, images.door, { id, projectId, owner })
       }).catch(thrown),
     rest: (id) => alone(known(id), async () => halt(id, await pieces(id))).catch(thrown),
     remove: (id) =>
@@ -351,7 +356,7 @@ export async function createDockerRooms(
         counted.delete(id)
       }).catch(thrown),
     async all() {
-      const its = await pieces()
+      const its = await pieces().catch(thrown)
       const every = [...its.containers, ...its.volumes, ...its.networks]
       const ids = new Map(
         every.map(({ Labels }) => [Labels?.[ROOM] ?? '', Labels?.[PROJECT] ?? '']),

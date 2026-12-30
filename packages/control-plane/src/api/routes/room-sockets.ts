@@ -25,6 +25,7 @@ import {
 } from '../representations/rooms.js'
 import { roomFor } from '../rooms.js'
 import type { ServerDeps } from '../server.js'
+import { together } from './together.js'
 
 /** The longest message anybody may send: a line of 16 MB, and what JSON adds to it. */
 export const MOST_SAID = 32 * 1024 * 1024
@@ -113,16 +114,23 @@ export function registerRoomSockets(app: FastifyInstance, deps: ServerDeps): voi
         try {
           assertSameOrigin(request, originOf(request, deps.config.origins))
         } catch {
-          return socket.close(CLOSE_FORBIDDEN, 'forbidden')
+          return shut(socket, CLOSE_FORBIDDEN, 'forbidden')
         }
         // The hook refused the upgrade without one. If the hook is ever lost, no actor is no socket.
         const { actor } = request
-        if (actor === undefined) return socket.close(CLOSE_NOT_FOUND, 'not found')
+        if (actor === undefined) return shut(socket, CLOSE_NOT_FOUND, 'not found')
         await admit(deps, open, socket, request, actor, begin)
       },
     })
   socketAt(RUN_PATH, run)
   socketAt(DOOR_PATH, watchDoor)
+}
+
+/** Read again first: the other end's reply to a close is never seen by one that is paused, and it waits 30 seconds. */
+function shut(socket: WebSocket, code: number, reason?: string): void {
+  if (socket.readyState !== socket.OPEN) return
+  socket.resume()
+  socket.close(code, reason)
 }
 
 async function admit(
@@ -140,8 +148,7 @@ async function admit(
     if (over) return
     over = true
     for (const end of ends) end()
-    if (code !== undefined && socket.readyState === socket.OPEN)
-      socket.close(code, reason)
+    if (code !== undefined) shut(socket, code, reason)
   }
   const whenOver = (then: () => void) => (over ? then() : void ends.push(then))
   const gone = () => stop()
@@ -150,6 +157,15 @@ async function admit(
   socket.on('close', gone)
   // The library closes it by itself for what is no message of the protocol, or too long a one.
   socket.on('error', gone)
+  // Heard from before the room is looked at: one that ends between would tell nobody.
+  let ended = false
+  let onEnd = () => {}
+  whenOver(
+    deps.rooms.whenEnded(roomId, () => {
+      ended = true
+      onEnd()
+    }),
+  )
   try {
     const row = await deps.rooms.store.get(roomId)
     if (row === undefined) return stop(CLOSE_NOT_FOUND, 'not found')
@@ -174,9 +190,9 @@ async function admit(
     begin({
       ...its,
       ...{ after, socket, stop, whenOver },
-      whenRoomEnds: (then) => whenOver(deps.rooms.whenEnded(roomId, then)),
+      whenRoomEnds: (then) => (ended ? then() : void (onEnd = then)),
     })
-    socket.resume()
+    if (!over) socket.resume()
   } catch (error) {
     if (error instanceof AuthorizationError) return stop(CLOSE_NOT_FOUND, 'not found')
     if (error instanceof RoomError && error.code === 'ROOM_NOT_RUNNING')
@@ -215,10 +231,10 @@ function run({ row, its, socket, stop, whenOver, whenRoomEnds }: Open): void {
     })
   async function answer(program: Talk) {
     try {
-      for await (const line of program.lines) {
+      for await (const lines of together(program.lines)) {
         if (isOver) return
         its.keeper.touch(row.id)
-        await say({ line })
+        await say({ lines })
       }
       await say({ exit: await program.closed, aside: program.aside() })
       stop(CLOSE_OVER, 'the program ended')
@@ -273,7 +289,8 @@ function watchDoor({
   whenRoomEnds(() => stop(CLOSE_OVER, 'the room was stopped'))
   whenOver(
     its.driver.door(row.id, after, (one: z.input<typeof RoomDoorLine>) => {
-      if (isOver) return
+      // What it says of itself is no call.
+      if (isOver || 'event' in one.line || 'fault' in one.line) return
       if (socket.bufferedAmount > MAX_BUFFERED_BYTES)
         return stop(
           CLOSE_BEHIND,

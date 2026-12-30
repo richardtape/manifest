@@ -29,7 +29,7 @@ export const OpenAgentRoomRequest = request(
         .max(40)
         .describe('The name of an image that an administrator has allowed.'),
       sessionId: Uuid.describe(
-        'Your live agent session on this project (`startAgentSession`): it pays for every model asked from the room.',
+        'Your live agent session on this project (`startAgentSession`): it pays for every model asked from the room. A delegated token names one that it started itself.',
       ),
       key: z
         .string()
@@ -200,10 +200,11 @@ export const RoomTalkOut = representation(
   z
     .union([
       z.object({
-        line: z
-          .string()
+        lines: z
+          .array(z.string())
+          .min(1)
           .describe(
-            'A line of its standard output, without its end. A stranger’s words.',
+            'Lines of its standard output, in order, each without its end: one, or as many as there were. A stranger’s words.',
           ),
       }),
       z.object({

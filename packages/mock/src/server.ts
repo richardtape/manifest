@@ -1783,7 +1783,7 @@ export function createMockServer(options: MockOptions = {}): Server {
       return
     }
     if (roomId !== undefined) {
-      const refused = rooms.refusal(roomId)
+      const refused = rooms.refusal(roomId, url.searchParams.get('after'))
       if (refused !== null) {
         const body = envelope(randomUUID(), refused.code, refused.message, refused.hint)
         socket.end(

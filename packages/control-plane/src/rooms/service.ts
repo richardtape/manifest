@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { projects, type Db } from '../db/index.js'
 import {
@@ -28,6 +29,12 @@ const ENDS: Record<RoomEnd, string> = {
   'credential-gone': 'because its agent session had ended',
   'project-ended': 'because its project was switched off',
   'member-removed': 'because the person it worked for was taken off the project',
+}
+
+/** Whose rooms a platform's are, on a Docker it may share: by the database that has their rows, and no secret of it. */
+export function roomsOwner(databaseUrl: string): string {
+  const { host, pathname } = new URL(databaseUrl)
+  return createHash('sha256').update(`${host}${pathname}`).digest('hex').slice(0, 12)
 }
 
 /** What rooms are made with, once there is a wall and a Docker that gives it. */
@@ -68,6 +75,7 @@ export function createRooms({
   store = databaseRooms(db),
   log = (line) => console.error(line),
   everyMs = LOOK_MS,
+  startsWithinMs = 30_000,
 }: {
   db: Db
   bus: EventBus
@@ -79,6 +87,8 @@ export function createRooms({
   store?: RoomStore
   log?: (line: string) => void
   everyMs?: number
+  /** How long `start` waits: the platform serves its apps whatever Docker does. */
+  startsWithinMs?: number
 }): RoomsService {
   let its: RoomsAtWork | undefined
   let why =
@@ -133,7 +143,10 @@ export function createRooms({
     publishing.add(one)
   }
 
-  async function begin(): Promise<void> {
+  /** Once at a time, whoever asks. */
+  let beginning: Promise<void> | undefined
+  const begin = () => (beginning ??= beginOnce().finally(() => (beginning = undefined)))
+  async function beginOnce(): Promise<void> {
     if (its !== undefined || wall === undefined) return
     const driver = await makeDriver(wall)
     const keeper = createKeeper({
@@ -151,7 +164,7 @@ export function createRooms({
         for (const on of [...(listening.get(row.id) ?? [])]) on()
       },
     })
-    // Nothing opens before what ran is known to have stopped: its doors have keys that nobody can take back.
+    // Before anything opens: what ran has doors with keys. One that will not stop keeps its place, and is asked again.
     await keeper.boot()
     its = { driver, keeper }
   }
@@ -197,7 +210,12 @@ export function createRooms({
     },
     async start() {
       if (wall === undefined) return 'no-wall'
-      await begin().catch(fails)
+      let late: NodeJS.Timeout | undefined
+      const tooLong = new Promise<never>((_, reject) => {
+        late = setTimeout(() => reject(notYet()), startsWithinMs)
+      })
+      await Promise.race([begin(), tooLong]).catch(fails)
+      clearTimeout(late)
       soon()
       return its === undefined ? 'failed' : 'ready'
     },

@@ -59,6 +59,14 @@ describe('openAgentRoom', () => {
       })
       expect(its.driver.orders(room.id)?.key).toBe(next.key)
     }))
+  it('refuses a token a session that it did not start: the token could be revoked, and the room go on', () =>
+    withRooms(async (its) => {
+      const [one, two] = [await its.tokenOf(its.userId), await its.tokenOf(its.userId)]
+      const work = await its.work(one)
+      expect(await two.ask('POST', ROOMS_OF(its.projectId), work)).toMatchObject({
+        code: 'ROOM_SESSION_INVALID',
+      })
+    }))
   it('has a second person wait when there is room for one, and lets them in', async () =>
     withRooms(
       async (its) => {
@@ -98,10 +106,13 @@ describe('openAgentRoom', () => {
       // The project says medium: a lower word of the caller's changes nothing.
       expect(low).toEqual(medium)
       expect(medium).toContain('default-embed')
-      expect(none.every((name) => name.includes('onprem') || medium.includes(name))).toBe(
-        true,
-      )
-      expect(none.length).toBeLessThan(medium.length)
+      // With none said, those for the strictest level and no other.
+      const { models: all } = await its.deps.catalogue.get()
+      const levelOf = (name: string) =>
+        all.find((one) => one.name === name)?.maxClassification
+      expect(none.length).toBeGreaterThan(0)
+      expect(none.map(levelOf).every((level) => level === 'very-high')).toBe(true)
+      expect(medium.map(levelOf)).toContain('medium')
       const listed = await by.ask('POST', ROOMS_OF(its.projectId), {
         ...work,
         appModels: ['default-chat-large'],

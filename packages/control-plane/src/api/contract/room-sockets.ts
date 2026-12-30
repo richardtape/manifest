@@ -85,7 +85,7 @@ export function roomStreamPaths(): Record<string, Record<string, unknown>> {
       operationId: 'runInRoom',
       summary: 'Run a program in a room, and talk with it (WebSocket)',
       description:
-        'Upgrades to a WebSocket for ONE program, in a room of yours that runs. Your first message is its command; each message after is a line for its standard input, or its end. You are sent each line it prints, and then how it ended. Closing the socket ends the program. Read what you are sent: while you do not, the program is made to wait. A line of more than 16 MB breaks the talk off.',
+        'Upgrades to a WebSocket for ONE program, in a room of yours that runs. Your first message is its command; each message after is a line for its standard input, or its end. You are sent the lines it prints, one or more at a time, and then how it ended. Closing the socket ends the program. Read what you are sent: while you do not, the program is made to wait. A line of more than 16 MB breaks the talk off.',
       talk: {
         send: { $ref: component(requests.get(RoomTalkIn)!.id) },
         frame: ref(representations, RoomTalkOut, 'what a program says'),

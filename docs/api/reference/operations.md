@@ -6106,7 +6106,7 @@ Answer, `200`:
 
 `GET /v1/agent-rooms/{roomId}/run` — a WebSocket upgrade · a session or a delegated token
 
-Upgrades to a WebSocket for ONE program, in a room of yours that runs. Your first message is its command; each message after is a line for its standard input, or its end. You are sent each line it prints, and then how it ended. Closing the socket ends the program. Read what you are sent: while you do not, the program is made to wait. A line of more than 16 MB breaks the talk off.
+Upgrades to a WebSocket for ONE program, in a room of yours that runs. Your first message is its command; each message after is a line for its standard input, or its end. You are sent the lines it prints, one or more at a time, and then how it ended. Closing the socket ends the program. Read what you are sent: while you do not, the program is made to wait. A line of more than 16 MB breaks the talk off.
 
 | Parameter | In | Required | What it is |
 |---|---|---|---|
@@ -6244,7 +6244,8 @@ Answer, `200`:
 | `ROOM_IMAGE_NOT_ALLOWED` | 409 | Name one that a platform administrator has allowed, or ask them to allow it. |
 | `ROOM_KEY_MISMATCH` | 409 | Give the key that `startAgentSession` answered for that session. If it was lost, end that session and start another. |
 | `ROOM_MODEL_NOT_HELD` | 409 | Name one of the session’s own `models` (`listAgentSessions`). |
-| `ROOM_SESSION_INVALID` | 409 | Start one (`startAgentSession`), and give its id and its key. |
+| `ROOM_SESSION_INVALID` | 409 | Start one (`startAgentSession`) with this same credential, and give its id and its key. |
+| `ROOM_TOO_LARGE` | 409 | If the save did land, or the work may be lost, say so (`setAgentRoom` with `inDoubt: false`) and open it again: it then begins anew, with nothing in it. |
 | `ROOM_WALL_TOO_WEAK` | 503 | Ask a platform administrator: the machine needs gVisor, or the platform a weaker setting where only test accounts work. |
 | `UNAUTHENTICATED` | 401 | Sign in at /auth/login for a session, or send a delegated token as `Authorization: Bearer mft_…`. A token that expired or was revoked is refused the same way: mint a new one (`mintToken`). |
 

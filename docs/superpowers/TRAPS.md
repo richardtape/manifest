@@ -2784,6 +2784,8 @@ query string — `/user/info?user_id=mf-person-…` and `/fallback/default-chat-
 surface — LiteLLM does. **After ANY LiteLLM re-pin, re-measure it**: one AI app live, restart 7100, then that `grep -c 'sk-'` must read 0.
 If it does not, `heldModels` must query by the key's stored hash (sha256 hex, which `/key/update` was measured to accept at Task 6 Step 1)
 or by a body-carried read — measured first on the new version.
+**And of agents' keys, since 2026-12-30:** `rooms/orders.ts` asks the same of the key a room is opened with, so a re-pin checks
+both.
 
 **A NEGATIVE-CONTROL HARNESS THAT CUTS A CHECK'S LINE AT ITS FIRST SEPARATOR MISREADS A CHECK WHOSE NAME HOLDS ONE** (2026-10-04, the U1 plan's
 sitting 3, F19). The journey prints `  FAIL <name> — <detail>`, and many check names themselves contain ` — ` (*"and not "BC public body" — a

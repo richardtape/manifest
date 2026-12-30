@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import {
@@ -41,6 +42,8 @@ export interface RoomsForTests {
   image: string
   wall: RoomWall
   doors: DoorsNetwork
+  /** Whose rooms these are. */
+  owner: string
   /** A driver of its own over the same Docker, as after a restart of the control plane. */
   again(): Promise<RoomDriver>
   close(): Promise<void>
@@ -77,11 +80,13 @@ export async function roomsForTests(tag: string, subnet: string): Promise<RoomsF
     mirror: await neighbour('mirror', 4873),
   }
   const engine = createEngineClient({ socketPath: resolveSocketPath() })
-  const again = () =>
-    createDockerRooms({ engine, wall, images: { door: DOOR, database: DATABASE }, doors })
+  // Its own rooms alone: what the platform beside it has is not this test's to stop or remove.
+  const owner = `test-${tag}-${randomUUID().slice(0, 8)}`
+  const images = { door: DOOR, database: DATABASE }
+  const again = () => createDockerRooms({ engine, wall, owner, images, doors })
   const rooms = await again()
   return {
-    ...{ rooms, engine, wall, doors, again, image: AGENT },
+    ...{ rooms, engine, wall, doors, owner, again, image: AGENT },
     async close() {
       await docker(['rm', '-f', '-v', doors.model.container, doors.mirror.container])
       await docker(['network', 'rm', doors.name]).catch(() => {})
