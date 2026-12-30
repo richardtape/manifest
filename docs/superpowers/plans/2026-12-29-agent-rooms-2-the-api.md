@@ -79,7 +79,7 @@
 
 ## What executing this plan found
 
-- **Every tier on this branch (2026-12-30).** Unit, packages and console: 5,001 of 5,001. The platform's own Docker tier, with Rich's word: 396 of 400; one skips itself, and `projects/admin-grant` (3) cannot run on a throwaway project database, since its script names the real one. **Not run again: the rooms under gVisor**, last 39 of 39 on step 1's code; step 2 changed the driver's labels and time limits, and no wall.
+- **Every tier on this branch (2026-12-30).** Unit, packages and console: 5,001 of 5,001. The platform's own Docker tier, with Rich's word: 396 of 400; one skips itself, and `projects/admin-grant` (3) cannot run on a throwaway project database, since its script names the real one. The rooms under both walls, in a VM (`scripts/rooms-gvisor.sh`): 40 of 40 in an ordinary container, 40 of 40 under gVisor.
 - **Tasks 4 to 7 (2026-12-30).** With real rooms, on a server of the tests' own (`api/rooms.live.docker.test.ts`): opened, files in and out, a program talked to over the socket, a call at the door heard, a second person waiting and let in, a revoke that closes both sockets and stops the room, and the same room taken up by another token with its files.
 - **F1, a room opened again as it stopped** woke outside the count, so that one more than allowed could run; and one opened as it was removed ran with no row. Each now asks for its place again.
 - **F2, a room that died by itself** (out of memory) held its place for up to 45 minutes. The look now asks Docker, and `getAgentRoom` does too.
