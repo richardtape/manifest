@@ -131,3 +131,9 @@ Refusals are a `RoomError` with a code: `ROOM_NOT_RUNNING`, `ROOM_IMAGE_MISSING`
 ## What executing this plan found
 
 - **Task 1, npm through the door (2026-12-29):** asked as `registry.npmjs.org` over https, a mirror of our own hands out npm's addresses, and npm 11 fetches them through the door by itself. `npm install qrcode@1.5.4`: 29 of 29 `resolved` are `https://registry.npmjs.org/`, and `npm ci` from an empty cache passes. So the app's rewriting of addresses is not needed in a room.
+- **Tasks 2 to 5 (2026-12-29).** On Docker Desktop, on a busy laptop: `rooms.docker.test.ts` 23, `walls.docker.test.ts` 11. A room opens in about 1.6 s.
+- **F1, the door ended as it opened, or was never started.** Attaching to it sent a body (`{}`) that Docker does not read there. By its timing it became the door's first input, or held the connection up. Reproduced with three rooms opened again and again; none in the 141 openings after. `hijack` now sends no body unless given one, and gives up after 20 seconds.
+- **F2, rooms that open together asked for the same subnet**, and one ran out of tries. Each now takes any free one.
+- **F3, the walls' twin did its work:** the first address for this machine was an IPv6 one that nobody reached, the twin neither.
+- **F4, a search for the key found itself** on its own command line. It is now given in base64, beside decoys in a file and in an environment that it must find.
+- **`isolated` and the doors' own network hold:** the door reaches the gateway and the mirror, and none of the platform's database, edge, sign-in or registry, which S8's door could.

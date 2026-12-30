@@ -99,8 +99,11 @@ export interface EngineClient {
   /**
    * `POST /exec/{id}/start` with its input open: the daemon hands the connection over, and what follows on it is the
    * program's, both ways (`rooms/docker/talk.ts`). `head` is what came with the answer.
+   *
+   * GIVE NO BODY WHERE THE DAEMON READS NONE, as at a container's `attach`: it may take those bytes for the program's
+   * first input, or wait. Seen on a busy machine: a program given `{}` before what it was meant to read.
    */
-  hijack(path: string, body: unknown): Promise<{ socket: Socket; head: Buffer }>
+  hijack(path: string, body?: unknown): Promise<{ socket: Socket; head: Buffer }>
 }
 
 /**
@@ -236,15 +239,19 @@ export function createEngineClient(opts: {
     stream: (path, method = 'GET', body, headers) => send(method, path, body, headers),
     hijack: (path, body) =>
       new Promise((resolve, reject) => {
-        const payload = JSON.stringify(body)
+        const payload = body === undefined ? undefined : JSON.stringify(body)
         const req = httpRequest({
           socketPath: opts.socketPath,
           path: `/${version}${path}`,
           method: 'POST',
           headers: {
             ...{ connection: 'Upgrade', upgrade: 'tcp' },
-            'content-type': 'application/json',
-            'content-length': Buffer.byteLength(payload),
+            ...(payload === undefined
+              ? {}
+              : {
+                  'content-type': 'application/json',
+                  'content-length': Buffer.byteLength(payload),
+                }),
           },
         })
         const failed = (message: string, status?: number) =>
@@ -256,7 +263,15 @@ export function createEngineClient(opts: {
               status,
             ),
           )
-        req.on('upgrade', (_res, socket, head) => resolve({ socket, head }))
+        const late = setTimeout(() => {
+          failed('the daemon did not answer in 20 seconds')
+          req.destroy()
+        }, 20_000)
+        req.on('close', () => clearTimeout(late))
+        req.on('upgrade', (_res, socket, head) => {
+          clearTimeout(late)
+          resolve({ socket, head })
+        })
         req.on('response', (res) => {
           collect(res).then(
             (text) => failed(text.slice(0, 300), res.statusCode),

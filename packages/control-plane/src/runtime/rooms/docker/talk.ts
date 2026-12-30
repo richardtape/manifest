@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import { EngineError, type EngineClient } from '../../docker/engine.js'
 import type { Talk } from '../room-driver.js'
-import { Lines, LONGEST } from '../talk-lines.js'
+import { Lines } from '../talk-lines.js'
+import { frames } from './frames.js'
 
 /** The last of what a program says beside its lines: for our log, and never whole. */
 const MOST_ASIDE = 64 * 1024
@@ -18,34 +19,6 @@ const ENDS = `for p in /proc/[0-9]*; do
   grep -qs "^PPid:[[:space:]]*0$" "$p/status" || continue
   tr '\\0' '\\n' 2>/dev/null < "$p/environ" | grep -qxF "$1" && kill -KILL "\${p#/proc/}"
 done; exit 0`
-
-/** Takes Docker's frames apart: which stream, three zeros, a length, and that many bytes. */
-function frames(on: { line(bytes: Buffer): void; aside(bytes: Buffer): void }) {
-  let head = Buffer.alloc(0)
-  let left = 0
-  let stream = 1
-  return (bytes: Buffer) => {
-    let rest = bytes
-    while (rest.length > 0) {
-      if (left === 0) {
-        const need = 8 - head.length
-        head = Buffer.concat([head, rest.subarray(0, need)])
-        rest = rest.subarray(need)
-        if (head.length < 8) return
-        stream = head[0]!
-        left = head.readUInt32BE(4)
-        head = Buffer.alloc(0)
-        if (left > LONGEST) throw new Error('a frame of more than 16 MB')
-        continue
-      }
-      const body = rest.subarray(0, left)
-      left -= body.length
-      rest = rest.subarray(body.length)
-      if (stream === 2) on.aside(body)
-      else on.line(body)
-    }
-  }
-}
 
 /**
  * Two-way talk with a program in a container, through the Engine's own API. A talk that is dropped, or that fails, ends

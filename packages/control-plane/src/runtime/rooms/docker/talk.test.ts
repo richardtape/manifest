@@ -169,3 +169,18 @@ it('says so when the container is gone', async () => {
   await expect(all(one.lines)).rejects.toThrow('no such container')
   await expect(one.closed).rejects.toThrow('no such container')
 })
+
+it('sends nothing but the request when it has no body to send: the daemon would take it for input', async () => {
+  let first = ''
+  runs = (socket) => socket.on('data', (d) => (first += d))
+  server.on('upgrade', (req, _socket, head) => {
+    first += head
+    expect(req.headers['content-length'] ?? '0').toBe('0')
+    expect(req.headers['transfer-encoding']).toBeUndefined()
+  })
+  const engine = createEngineClient({ socketPath: join(dir, 'd.sock') })
+  const { socket } = await engine.hijack('/containers/c/attach?stream=1&stdin=1')
+  socket.write('its orders')
+  await until(() => first !== '')
+  expect(first).toBe('its orders')
+})
