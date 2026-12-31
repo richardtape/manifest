@@ -10,7 +10,7 @@ import {
 import type { RoomDriver, RoomWall } from '../room-driver.js'
 import { createDockerRooms } from './driver.js'
 import { ROOM_DOOR_IMAGE } from './names.js'
-import type { DoorsNetwork } from './network.js'
+import type { DoorsNetwork, Neighbour } from './network.js'
 
 const run = promisify(execFile)
 export const DATABASE = 'mongodb/mongodb-community-server:7.0.28-ubi8'
@@ -49,8 +49,15 @@ export interface RoomsForTests {
   close(): Promise<void>
 }
 
-/** Rooms on a doors' network of the test's own, whose gateway and mirror are pretend. The platform's stay as they are. */
-export async function roomsForTests(tag: string, subnet: string): Promise<RoomsForTests> {
+/**
+ * Rooms on a doors' network of the test's own, whose gateway and mirror are pretend. The platform's stay as they are.
+ * `given`: a container that runs already, in the place of either. It is put on that network, and taken off it at the end.
+ */
+export async function roomsForTests(
+  tag: string,
+  subnet: string,
+  given: { model?: Neighbour | undefined; mirror?: Neighbour | undefined } = {},
+): Promise<RoomsForTests> {
   const wall: RoomWall =
     process.env['MANIFEST_ROOM_TEST_WALL'] === 'gvisor' ? 'gvisor' : 'container'
   await docker(['build', '-q', '-t', AGENT, '-'], DOCKERFILE)
@@ -76,8 +83,8 @@ export async function roomsForTests(tag: string, subnet: string): Promise<RoomsF
   const doors: DoorsNetwork = {
     name: `mf-room-test-${tag}-doors`,
     subnet,
-    model: await neighbour('model', 4000),
-    mirror: await neighbour('mirror', 4873),
+    model: given.model ?? (await neighbour('model', 4000)),
+    mirror: given.mirror ?? (await neighbour('mirror', 4873)),
   }
   const engine = createEngineClient({ socketPath: resolveSocketPath() })
   // Its own rooms alone: what the platform beside it has is not this test's to stop or remove.
@@ -88,7 +95,14 @@ export async function roomsForTests(tag: string, subnet: string): Promise<RoomsF
   return {
     ...{ rooms, engine, wall, doors, owner, again, image: AGENT },
     async close() {
-      await docker(['rm', '-f', '-v', doors.model.container, doors.mirror.container])
+      for (const what of ['model', 'mirror'] as const) {
+        const { container } = doors[what]
+        await (given[what] === undefined
+          ? docker(['rm', '-f', '-v', container])
+          : docker(['network', 'disconnect', '-f', doors.name, container]).catch(
+              () => {},
+            ))
+      }
       await docker(['network', 'rm', doors.name]).catch(() => {})
     },
   }
