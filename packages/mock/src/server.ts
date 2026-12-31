@@ -1779,6 +1779,8 @@ export function createMockServer(options: MockOptions = {}): Server {
   // routing table above is the http half and this is the other one.
   const sockets = new WebSocketServer({ noServer: true })
   server.on('upgrade', (request, socket, head) => {
+    // As on the platform: Node has taken its own listener off, and a client may go before it is answered.
+    socket.on('error', () => socket.destroy())
     const url = new URL(request.url ?? '/', 'http://mock.invalid')
     const [, roomId, end] =
       /^\/v1\/agent-rooms\/([^/]+)\/(run|door)$/.exec(url.pathname) ?? []

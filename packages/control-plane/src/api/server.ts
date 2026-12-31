@@ -272,6 +272,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   // Before any route: its `onRoute` hook is what turns a route with a `wsHandler` into
   // one that can upgrade, and a hook added after a route never sees that route.
   await app.register(websocket, { options: { maxPayload: MOST_SAID } })
+  // NODE TAKES ITS OWN `error` LISTENER OFF A SOCKET as it hands it to `upgrade`, and `ws` puts one on only once the upgrade is
+  // granted. Between the two is every question of who asks, and a client that went meanwhile ended the process, signed in
+  // or not (`upgrades.test.ts`, 2026-12-30).
+  app.server.on('upgrade', (_request, socket) => {
+    socket.on('error', () => socket.destroy())
+  })
 
   /**
    * Fastify does not parse `application/x-www-form-urlencoded` by default, and the

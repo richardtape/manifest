@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+import net from 'node:net'
 import type { Server } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
@@ -63,6 +65,28 @@ async function serve(options: MockOptions = {}) {
 }
 
 describe('the mock’s rooms', () => {
+  it('refuse a socket whose client has gone already, and nothing is thrown', async () => {
+    const server = createMockServer()
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    servers.push(server)
+    const { port } = server.address() as { port: number }
+    // Every one has a listener by the time that it is answered, whether or not this client's end is heard of.
+    const listening: number[] = []
+    server.on('upgrade', (_request, socket) =>
+      listening.push(socket.listenerCount('error')),
+    )
+    for (const authorization of ['', 'authorization: Bearer x\r\n']) {
+      const socket = net.connect(port, '127.0.0.1')
+      socket.on('error', () => {})
+      await once(socket, 'connect')
+      socket.write(
+        `GET /v1/agent-rooms/none/run HTTP/1.1\r\nhost: x\r\nconnection: upgrade\r\nupgrade: websocket\r\n${authorization}\r\n`,
+      )
+      socket.resetAndDestroy()
+    }
+    await expect.poll(() => listening).toEqual([1, 1])
+  })
+
   it('take a request of 16 MiB and not a byte more, as the platform does', async () => {
     const { ask } = await serve()
     const { body } = await ask('POST', ROOMS, WORK)

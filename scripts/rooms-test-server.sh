@@ -13,6 +13,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 eval "$(bash scripts/rooms-test-db.sh)"
+# Its repositories are in a folder of its own: a run of the unit tier removes the one that all tests share (2026-12-30).
+ITS_OWN=$(mktemp -d "${TMPDIR:-/tmp}/rooms-test-server.XXXXXX")
+export TMPDIR="$ITS_OWN"
 cd packages/control-plane
 corepack pnpm exec tsc
 exec node --import ../../scripts/lib/without-vitest.mjs dist/api/rooms.serve.testing.js

@@ -3033,3 +3033,12 @@ Docker gives a container with no `ipv4_address` the LOWEST free address, a freed
 its container is down. After the Mac restarted, `manifest-postgres` started first and was given the edge's `10.89.0.10`; the edge then could not start and no app
 was reachable. Pinning Postgres alone would not have cured it: LiteLLM, the IdP or any app's egress proxy could have been next. **So the edge is `10.89.0.200` and
 Postgres `10.89.0.201`; a new fixed address goes up there too.** The two resolvers stay at `.53` and `.54`: Docker runs out of networks (~31) before apps' proxies reach them.
+
+**A SOCKET HANDED TO `upgrade` HAS NO `error` LISTENER, AND ONE RESET ENDED THE WHOLE PROCESS** (2026-12-30, Node 24.22.2, `@fastify/websocket` 11.3.0). Node takes its
+own listener off, and `ws` adds one only once the upgrade is granted; `@fastify/websocket` adds none between. So a client that went while the platform still asked who
+it was, a closed tab on the events' stream or anybody with no credential at all, threw an uncaught `EPIPE` or `ECONNRESET`: with no `uncaughtException` handler,
+that is the end of the control plane. It had been so since the first stream (P4b). `api/server.ts` now listens from the first moment, and so does the mock
+(`api/upgrades.test.ts`: 40 clients that reset). **Whoever takes `upgrade` itself adds the listener first.**
+
+**A UNIT RUN REMOVES EVERY TEST'S REPOSITORIES ON THIS MACHINE**, another checkout's too (2026-12-30): `vitest.global-setup.ts` deletes `$TMPDIR/manifest-test-repos` before and
+after, whatever database it was given. It took the repository from under a server that a peer's tests were using. Two runs at once need a `TMPDIR` each, beside a database each.

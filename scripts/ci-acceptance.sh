@@ -402,8 +402,10 @@ red() { printf '\033[31m%s\033[0m' "$1"; }
 # each in the authorization table), and the mock's. RUN: 3821 in the unit tier, 1180 in the other two.
 # 5001 -> 5004 (the same day): `packages/mock`, `validate.test.ts` +2 (base64 of any length), and `rooms.test.ts` +1 (the
 # most a request may carry). RUN: the packages tier.
-EXPECT_TESTS=5004
-EXPECT_FILES=284
+# 5004 -> 5008 and 284 -> 285 (the same day): `api/upgrades.test.ts` +3, new (a client that goes during its upgrade), and the
+# mock's `rooms.test.ts` +1 (the same). RUN: 3824 in the unit tier.
+EXPECT_TESTS=5008
+EXPECT_FILES=285
 # EXPECT_DOCTOR 21 -> 22 (2026-10-03, the UBC AI Gateway plan's sitting 2, Task 2): the gateway key's expiry, a
 # check_warn — counted, never failing — from 14 days ahead (its Decision 11). Measured: 22 checks, 0 failed, 0 warnings.
 # EXPECT_DOCTOR 22 -> 23 (2026-10-15, the load rehearsal plan's sitting 2, Task 2): the load generator's image,
