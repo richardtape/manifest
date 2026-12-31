@@ -227,3 +227,11 @@ Real models, two people building at once, and an app as large as *Answer in clas
 **For Rich:** merge `pi-rooms-api`; whether work goes on by itself after the platform was away; whether Carry on after a Stop has what is left of the 10 USD or a new 10, as now; the words for `agent:room` on the Agents page; what becomes of an app that may use only the on-campus model, before pi is everybody's.
 
 **The trial app is kept for Rich:** `https://rooms-trial-1230.sandbox.manifest.internal` (`instructor`, `student` or `colleague`).
+
+## After it, the same evening
+
+- **Merged and pushed**, both repositories, at Rich's word; and **pi is the default** (`manifest-app` `105ce42`).
+- **The starter held every app to `ubc-web-components`** (`AGENTS.md`: *"never a CSS framework, or a set of elements, of the app's own"*), and pi was told to choose the plainest thing. Both are gone (`c83d0913` here, `81a3ed8` there): the components are parts to take where they fit. The same demanding brief was built before and after it: of its 21 wishes for the look, 11 were met before and 12 after; a judge who did not know which was which gave 3 and 5 for boldness. **The brief itself made the most difference.** One run of each.
+- **pi builds with UBC's own models too** (Rich: *"Pi shouldn't be limited to cloud models"*): `default-chat-large`, then `ubc-qwen-27b`, then the platform's own. UBC's Qwen refuses the effort *high* (it knows low, medium and xhigh), so pi's kit asks it for *xhigh*. **Tried with the real one:** *Where we stand*, a daily statement on which a class places itself, built at the first try in 29 minutes for 0.68 USD (109 calls), and used by an instructor and two students. Its look is its own and good; its one real fault is that the instructor has no way to today's reasons before the day is over.
+- **The platform offers the large model to every project that is being built, whatever its level**, unless `MANIFEST_AGENT_BUILDER_MODELS=on-premise`. For an instance whose sensitive apps must be built at UBC, that is the setting.
+- The seven trial apps of 22 to 24 December are deleted (copies in Rich's `~/manifest-backups`), so no project on 7100 keeps its code in driver 1.

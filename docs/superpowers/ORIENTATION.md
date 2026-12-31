@@ -2037,8 +2037,9 @@ named in the row below.*
 | **B** | [`plans/2026-10-03-load-rehearsal.md`](plans/2026-10-03-load-rehearsal.md) — **EXECUTED 2026-10-15/16**, eight tasks in seven sittings, inline, in the third coordinated run | `make demo-load` — a large course's app rehearsed and passing, then one that falls over failing with its answered share, the platform's refusals mid-run, staging given back; green three times on each driver, a step of `make ci-acceptance` (14) and of the offline acceptance (21); nine controls, one per Review Focus line; **Rich clicking it** | **Sitting 7's review**: the generator's and the edge's round robins aligned, so one member took every front page — a false fail (F3, fixed); a staging deploy under way silently undone (I2, fixed). **Sitting 6's ruling**: the fall-over fixture's two-at-once arithmetic (Little's law). **Sitting 3's F1**: an uncommitted test file in the shared checkout kept 7100 down for a peer. [`spikes/load-baseline/`](spikes/load-baseline/README.md) |
 ### 7e. FE-32, an agent can add a dependency — its sitting 2 (the plan revised to its review, Spec actions A and B, then Task 2) ← **START HERE**
 
-**Beside it, agents' rooms (pi): step 3 is EXECUTED, 2026-12-30**, and pi has built real apps in rooms on 7100. What it found, and what waits for Rich, is at the end of
-[its plan](plans/2026-12-30-agent-rooms-3-pi-in-a-room.md); its next step is 5 in [the design](specs/2026-12-29-agent-rooms-design.md): Rich makes an app, then pi is the default.
+**Beside it, agents' rooms (pi): EXECUTED to its end, 2026-12-30. pi is everybody's builder** (Rich: *"Make Pi the default"*), in rooms on 7100, with the large model or
+with UBC's own. What it found is at the end of [step 3's plan](plans/2026-12-30-agent-rooms-3-pi-in-a-room.md). **Waiting:** pi under gVisor, which real instructors need, is not
+tried; and how a design gets better (three ideas shown to the instructor first, and pi judging its own work) is to be talked through with Rich before anything is built.
 
 **FE-32'S SITTING 1 IS DONE** (2026-10-16, `manifest-fe32-s1`, the fourth coordinated run's FE32-1, inline; Task 1 `eca8bf97` —
 [`spikes/fe32-baseline/`](spikes/fe32-baseline/README.md) the measurements, the plan's *Sitting 1* the record, and a *SITTING 1 MEASURED*
