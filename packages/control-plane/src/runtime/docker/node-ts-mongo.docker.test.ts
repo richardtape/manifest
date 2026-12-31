@@ -283,8 +283,8 @@ describeDocker('node-ts-mongo@1 builds, deploys and authenticates (Task 12)', ()
       ai: false,
     })
 
-    // The front page, and the components it is made of, out of the package the build installed.
-    expect(await throughEdge('/')).toContain('<ubc-app ')
+    // The front page, and the components that a page may use, out of the package the build installed.
+    expect(await throughEdge('/')).toContain('<h1>This app is new</h1>')
     expect(await throughEdge('/ui/ubc.js')).toContain('customElements')
     expect(await throughEdge('/ui/theme.css')).toContain('--ubc-color-brand')
   }, 300_000)

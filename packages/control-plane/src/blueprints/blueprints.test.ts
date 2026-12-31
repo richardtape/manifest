@@ -693,7 +693,7 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
     const agents = pack.find((f) => f.path === 'AGENTS.md')!.content
     const section = /^## How a good page works\n([\s\S]*?)\n---$/m.exec(agents)?.[1] ?? ''
     for (const rule of [
-      /One\s+main\s+thing\s+on\s+a\s+page/,
+      /One\s+main\s+job\s+on\s+a\s+page/,
       /The\s+control\s+used\s+most\s+comes\s+first/,
       /what\s+an\s+empty\s+page,\s+a\s+save\s+and\s+a\s+failure\s+mean/,
       /projector\s+fits\s+its\s+screen\s+without\s+scrolling/,
@@ -701,12 +701,24 @@ describe('starters and the knowledge pack, read at load (§25, D25 — P5a Task 
       /keep\s+their\s+words,\s+their\s+focus\s+and\s+their\s+place/,
     ])
       expect(section).toMatch(rule)
+    // Rich, 2026-12-30: no app is held to our components or their frame. It said "never a CSS framework, or a set of
+    // elements, of the app's own", and every app came out alike.
     expect(section).toMatch(
-      /made\s+of\s+the\s+components[\s\S]*never\s+a\s+CSS\s+framework/,
+      /When\s+the\s+instructor\s+said\s+how\s+it\s+should\s+look\s+or\s+feel,\s+that\s+decides/,
     )
     expect(section).toMatch(
-      /without\s+`ubc-web-components`\s+keeps\s+the\s+pages\s+it\s+has/,
+      /one\s+frame\s+a\s+page\s+may\s+have,\s+not\s+one\s+it\s+must/,
     )
+    expect(section).toMatch(/An\s+app\s+that\s+exists\s+keeps\s+the\s+look\s+it\s+has/)
+    // The floor under every look.
+    for (const floor of [
+      /4\.5\s+to\s+1/,
+      /works\s+with\s+a\s+keyboard/,
+      /prefers-reduced-motion/,
+    ])
+      expect(section).toMatch(floor)
+    const all = pack.map((file) => file.content).join('\n')
+    expect(all).not.toMatch(/never\s+a\s+CSS\s+framework/)
   })
 
   it('tells an agent that replaces server.js to keep the form parser CWL sign-in posts to — and the skeleton and the starter keep it', async () => {

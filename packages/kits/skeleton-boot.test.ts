@@ -296,21 +296,20 @@ it.each([
   ['with CWL', cwl],
   ['with no sign-in', () => ({})],
 ])(
-  'opens on a page made of the components, in words for anybody, signed in or not: an app %s',
+  'opens on a page with no look of its own, in words for anybody, signed in or not: an app %s',
   async (_which, environment) => {
     const ask = await boot(environment())
     const page = await ask('/')
     expect(page).toMatchObject({ status: 200, type: 'text/html; charset=UTF-8' })
-    expect(page.body).toMatch(/<ubc-app [^>]*>[\s\S]*<h1>[\s\S]*<\/ubc-app>/)
+    expect(page.body).toMatch(/<main>[\s\S]*<h1>[\s\S]*<\/main>/)
     const words = page.body.replace(/<[^>]*>/g, ' ')
     expect(words).toMatch(/\bnew\b/)
     expect(words).toMatch(/nothing in it yet/)
     expect(words).not.toMatch(
       /sign|CWL|server|database|deploy|staging|production|sandbox|release|Manifest|container|skeleton/i,
     )
-    // Everything the page loads is there, for somebody who has not signed in.
-    const loads = [...page.body.matchAll(/(?:href|src)="([^"]+)"/g)].map(([, at]) => at!)
-    expect(loads).toEqual(['/ui/theme.css', '/ui/ubc.js'])
+    // It leads no builder to a look (Rich, 2026-12-30). The components are there for a page that wants one.
+    expect(page.body).not.toMatch(/ubc-|(?:href|src)=/)
     expect(await ask('/ui/theme.css')).toMatchObject({
       status: 200,
       type: 'text/css; charset=UTF-8',

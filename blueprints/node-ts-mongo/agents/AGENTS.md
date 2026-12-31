@@ -18,7 +18,7 @@ What is installed is installed so that you do not write it again. Look in the ap
 | `package.json` has | What it does | Its guide, in this pack |
 |---|---|---|
 | `ubc-manifest-signin` | CWL sign-in, sessions, who runs the app | `pieces/signin/SKILL.md` |
-| `ubc-web-components` | the elements and the look of every page | `pieces/components/SKILL.md`, `pieces/components/GUIDE.md`, `pieces/components/EXTRAS.md` |
+| `ubc-web-components` | ready-made parts for a page, such as charts, tables and choices, to use where they fit | `pieces/components/SKILL.md`, `pieces/components/GUIDE.md`, `pieces/components/EXTRAS.md` |
 | `ubc-manifest-live` | open pages follow a change as it happens | `optional/live/SKILL.md` |
 
 **Never import a piece `package.json` does not have**: the app would not start. An app
@@ -148,13 +148,32 @@ the error that explains it.
 
 ## How a good page works
 
-**Pages are made of the components in `ubc-web-components`**, which the skeleton serves at `/ui`: never a
-CSS framework, or a set of elements, of the app's own. Its guides say which element is for what:
-`EXTRAS.md` has what few pages need, such as a chat, files or a timer, and holds from version 0.3.0 on, so look in
-`package.json` first. An app without `ubc-web-components` keeps the pages it has.
+### How it looks is the app's own
 
-- **One main thing on a page**, and its heading says what. A second main thing is a
-  second page.
+**Design each app for what it is for and who uses it. When the instructor said how it should look or feel, that decides.**
+No look, frame or layout is asked for: a page may fill the window, have no header, move, or be drawn on a canvas. Write
+your own CSS, choose your own type, and use a package for the browser when it earns its place. An app that exists keeps the look
+it has, until somebody asks for another.
+
+- **Files for the browser come from the app itself**: from `public/`, or a route that serves one folder of a package in
+  `node_modules`, and never from another site. That goes for fonts too, which are packages on npm (`@fontsource/…`).
+- **Nothing is built when the app is**: what is in the repository is what runs. If the pages need a bundler, run it as you
+  work, keep the source beside the result, and say in `docs/` how it is made. No file may be over 1 MiB of text, or 2 MiB of picture or font.
+- **`ubc-web-components` has parts that are hard to get right alone**: charts, tables that sort, choices, marked
+  answers, uploads, a chat, a projector page. The skeleton serves them at `/ui`. Take one where it fits, in the app's own colours and type (its `--ubc-`
+  values), or none. `/ui/theme.css` gives way to any rule of your own, and `ubc-app` is one frame a page may have, not
+  one it must. Its guides say which element is for what. `EXTRAS.md` holds from version 0.3.0 on, so look in `package.json` first.
+- **If nobody said how it should look, and you cannot see your pages in a browser**, make them of those parts and
+  their theme: they are sound without being looked at.
+
+Whatever the look: words are easy to read against what is behind them (4.5 to 1), everything works with a keyboard and
+makes sense to a screen reader, what is drawn on a canvas can also be reached as ordinary HTML, and movement is calm for
+people who ask their device for less of it (`prefers-reduced-motion`).
+
+### What a page does
+
+- **One main job on a page: everything that job needs is on it**, and its purpose is plain at
+  once. Somebody running a class does not leave the page to do the next thing.
 - **The control used most comes first**: above settings, lists and explanations, and in
   sight without scrolling.
 - **Say what an empty page, a save and a failure mean**, in words a person would use.

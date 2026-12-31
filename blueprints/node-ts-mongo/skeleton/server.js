@@ -85,7 +85,7 @@ const staff = JSON.parse(readFileSync(new URL('./config/staff.json', import.meta
 const signin = createSignin({ client, staff })
 
 const app = express()
-// The page components, for every page: /ui/theme.css and /ui/ubc.js. Before the sign-in below, so that
+// The page components, for any page that uses one: /ui/theme.css and /ui/ubc.js. Before the sign-in below, so that
 // they need no session and load on a page for somebody who has not signed in.
 app.use('/ui', express.static(assetsDir))
 // CWL sign-in posts a form: keep this before every route, or no sign-in completes. It mounts the
