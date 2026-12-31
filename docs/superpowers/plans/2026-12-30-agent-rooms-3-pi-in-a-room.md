@@ -30,7 +30,7 @@
 
 | Code | What the round does |
 |---|---|
-| `ROOMS_NOT_OFFERED`, `ROOM_ENGINE`, `ROOM_IMAGE_MISSING`, `ROOM_WALL_TOO_WEAK` | waits and tries again, as for a model that is away. The words are Rich's to give (below) |
+| `ROOMS_NOT_OFFERED`, `ROOM_ENGINE`, `ROOM_IMAGE_MISSING`, `ROOM_WALL_TOO_WEAK` | waits and tries again, as for a model that is away. The words are Rich's (below) |
 | `ROOM_NOT_RUNNING` | the room stopped under us: the leg ends as a wait, and the next `up` opens it |
 | `ROOM_SESSION_INVALID`, `ROOM_KEY_MISMATCH` | another session once, then `refused` |
 | `FORBIDDEN` on `openAgentRoom` | `needs: { kind: 'token' }`, for the token without `agent:room` |
@@ -54,9 +54,9 @@
 
 **Order.** Tasks 1 and 3 side by side, each in a worktree of its own: they share no file. Then 2, 4, 5 and 6 in turn, and 7 at Rich's yes.
 
-**Rich's, neither of which holds up Tasks 1 to 3:**
+**Rich's:**
 
-1. **Before Task 5: the words when rooms cannot be had at all** (switched off, or Docker away). *In line* would be untrue, and today's words blame our models. Proposed: *"We can't start work on your app just now. We'll keep trying, so there's nothing you need to do."*
+1. **The words when rooms cannot be had at all** (switched off, or Docker away): **APPROVED by Rich, 2026-12-30**, for Task 5: *"We can't start work on your app just now. We'll keep trying, so there's nothing you need to do."*
 2. **Before step 5:** pi asks `default-chat-large` alone, so an app that may use only the on-campus model would wait. Should those apps stay with today's builder?
 
 ## Global Constraints
