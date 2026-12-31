@@ -27578,7 +27578,7 @@
     "REQUEST_BODY_TOO_LARGE": {
       "status": 413,
       "summary": "The request body is larger than the API accepts.",
-      "remedy": "Send a smaller body. Every operation accepts at most 1 MiB except `createCommit`, which accepts 8 MiB — split a larger change into several commits."
+      "remedy": "Send a smaller body. Every operation accepts at most 1 MiB except `createCommit`, which accepts 8 MiB, and `putRoomFiles`, 16 MiB — split a larger change into several commits, and more files into several requests."
     },
     "REQUEST_INVALID": {
       "status": 400,

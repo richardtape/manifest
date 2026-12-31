@@ -1544,7 +1544,7 @@ export function createMockServer(options: MockOptions = {}): Server {
           413,
           'REQUEST_BODY_TOO_LARGE',
           'the request body is larger than the API accepts',
-          'Send a smaller body. An API request takes at most 1 MiB, but for createCommit, which takes up to 8 MiB.',
+          'Send a smaller body. An API request takes at most 1 MiB, but for createCommit, which takes up to 8 MiB, and putRoomFiles, up to 16 MiB.',
         )
       const answer: Answerer | undefined =
         ANSWERS[operation.operationId] ??

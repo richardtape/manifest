@@ -50,8 +50,10 @@ idp.manifest.internal {
 # `reverse_proxy`, and the placeholder would answer the API's paths too.
 console.manifest.internal {
 	tls internal
+	# Above the largest that any operation takes (`putRoomFiles`, 16 MiB), so that the control plane refuses what is too
+	# large, in its own words: Caddy's 413 is empty. Each operation has its own limit there, 1 MiB for most.
 	request_body {
-		max_size 10MB
+		max_size 17MiB
 	}
 	# §20's baseline, which the control plane does not set itself.
 	header {
@@ -124,7 +126,7 @@ console.manifest.internal {
 app.manifest.internal {
 	tls internal
 	request_body {
-		max_size 10MB
+		max_size 17MiB
 	}
 	# §20's baseline, as on the console's site.
 	header {

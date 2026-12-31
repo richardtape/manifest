@@ -147,7 +147,7 @@ export const ERROR_CODES = {
   REQUEST_BODY_TOO_LARGE: api(
     413,
     'The request body is larger than the API accepts.',
-    'Send a smaller body. Every operation accepts at most 1 MiB except `createCommit`, which accepts 8 MiB — split a larger change into several commits.',
+    'Send a smaller body. Every operation accepts at most 1 MiB except `createCommit`, which accepts 8 MiB, and `putRoomFiles`, 16 MiB — split a larger change into several commits, and more files into several requests.',
   ),
   REQUEST_MEDIA_TYPE_UNSUPPORTED: api(
     415,
