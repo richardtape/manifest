@@ -202,3 +202,28 @@ Each is one of the seven changes that the trial needed, made so that no address 
 ## Not in this step
 
 Real models, two people building at once, and an app as large as *Answer in class* (step 4). pi as the default (step 5). Removing the Docker place. The tester's rooms. A Kubernetes driver.
+
+## What executing this plan found (2026-12-30)
+
+**Done, all eight tasks, and most of step 4 with them.** Tasks 1 to 6 and 8 by `integrating-pi`, on `manifest-app`'s branch `pi-rooms-api` (code at `b57a981`, documents to `78f03b8`), **not merged and not pushed**: 7,634 tests, and its own reports. Task 7 by both, on 7100 with real GitHub, as Test Instructor and Test Colleague, with Rich's yes, a real model, and a limit of 25 USD.
+
+| Tried on the running platform | Found |
+|---|---|
+| pi builds an app from its description | 8 min 7 s from the Yes to the draft, one save, no failed try. Used in a browser by two students and the instructor |
+| A wait in line | 38 min 32 s, with Rich's sentence. It had its room 3.4 s after the other stopped, with no press |
+| 7100 restarted under pi (down 8 s) | the same room, session and conversation, nothing lost, after **one press of Carry on** |
+| A room left idle | stopped by itself after 45 minutes |
+| A change, with a Stop and a Carry on | 5 min 46 s. All ended 0.5 s after Stop; it went on with its five unsaved files |
+| Two people at once | 4 min 31 s side by side; 842 and 738 MB for the two agents, Docker at 5.6 GB |
+| A room | made in 1.3 s, woken in 1.6 s |
+| **What it cost, by the gateway's own log** | **3.43 USD** for three apps' work, planning and questions included |
+
+**Mended in the platform on the way:** a client that reset its connection during an upgrade ended the whole control plane (`7915f725`); the edge refused files for a room from 10 MB (`baa31798`); the mock's base64 and its body limit (`d686b2d9`, `6b0e97c5`).
+
+**Not tried:** pi in a room under gVisor (its image and our `ended.mjs --all`; the rooms themselves passed there); a third person in line with real work; an app as large as *Answer in class*; a line of pi's over 16 MB.
+
+**Open:** `endAgentSession` records what a session spent before its last calls have landed, so a short one reads 0 for ever and a piece gone on with may get slightly more than its cap (FE-66). The month's budget is the gateway's own and is right.
+
+**For Rich:** merge `pi-rooms-api`; whether work goes on by itself after the platform was away; whether Carry on after a Stop has what is left of the 10 USD or a new 10, as now; the words for `agent:room` on the Agents page; what becomes of an app that may use only the on-campus model, before pi is everybody's.
+
+**The trial app is kept for Rich:** `https://rooms-trial-1230.sandbox.manifest.internal` (`instructor`, `student` or `colleague`).
