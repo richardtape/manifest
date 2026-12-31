@@ -162,7 +162,7 @@ it has, until somebody asks for another.
 - **`ubc-web-components` has parts that are hard to get right alone**: charts, tables that sort, choices, marked
   answers, uploads, a chat, a projector page. The skeleton serves them at `/ui`. Take one where it fits, in the app's own colours and type (its `--ubc-`
   values), or none. `/ui/theme.css` gives way to any rule of your own, and `ubc-app` is one frame a page may have, not
-  one it must. Its guides say which element is for what. `EXTRAS.md` holds from version 0.3.0 on, so look in `package.json` first.
+  one it must. Its guides say which element is for what. `EXTRAS.md` holds from version 0.5.6 on, so look in `package.json` first.
 - **If nobody said how it should look, and you cannot see your pages in a browser**, make them of those parts and
   their theme: they are sound without being looked at.
 

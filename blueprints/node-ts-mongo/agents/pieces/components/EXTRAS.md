@@ -5,7 +5,7 @@ What not each page needs. Read this after `SKILL.md`. There are two kinds:
 - **Extras:** elements with a script of their own, so other pages do not load it.
 - **Patterns**, at the end: only HTML, and `theme.css` gives it the look.
 
-This version has `ubc-chat`, `ubc-cite`, `ubc-prose`, `ubc-sources`, `ubc-timer`, `ubc-turn`, `ubc-upload`.
+This version has `ubc-chat`, `ubc-cite`, `ubc-menu`, `ubc-notes`, `ubc-pick`, `ubc-plot`, `ubc-prose`, `ubc-question`, `ubc-record`, `ubc-sources`, `ubc-speak`, `ubc-timer`, `ubc-turn`, `ubc-upload`.
 
 Maths (`ubc-formula`), molecules (`ubc-molecule`) and diagrams (`ubc-diagram`) are in a second package, `ubc-web-components-content`. Its `README.md` says how.
 
@@ -44,6 +44,126 @@ Takes files. Do not use it for files that stay in the browser.
 - `to`: files of a larger form. `at-once`: sends when chosen. `clean-photos`: no hidden details.
 - `files`: chosen, not stored. `words`: your own.
 - `ubc-files` `{ files }`, `ubc-uploaded` `{ stored }`.
+
+## ubc-menu
+A button with a list of actions about one thing. Do not use it for the page's menu, a choice or one action.
+
+```html
+<form method="post" action="/files/f2">
+<ubc-menu about="Ice core data">
+<details>
+<summary>Actions</summary>
+<ul>
+
+<li><button name="action" value="delete" data-asks="Delete “Ice core data”?" data-note="21 students have opened it." data-yes="Delete" data-no="Keep it">Delete</button></li>
+</ul>
+</details>
+</ubc-menu>
+</form>
+```
+
+- `<li>`: link or submit button. `about`: the thing.
+- `layout`: "sheet", "card" or "strip" (in the page). `button="dots"`.
+- After a yes, the post has asked=yes. That is no proof: check the person and their rights. Without it, answer with a page that asks.
+- Script: on submit, read new FormData(form, event.submitter) before any await. Say what happened, move the focus.
+- `disabled`: say why in `<small>`.
+- Words: `close`, `again`. French: `aria-label` on `<summary>`.
+- Own dialog: `ubc-menu-ask`, preventDefault(), detail.go().
+
+## ubc-plot
+Line, scatter, histogram, box plots. Do not use it for counts of words, such as answers or grades A to F: `ubc-chart`.
+
+```html
+<ubc-plot unit="°C">
+<table>
+<caption>Mean temperature of each month. Rounded, for this example.</caption>
+<thead><tr><th scope="col">Month</th><th scope="col">Vancouver</th><th scope="col">Halifax</th><th scope="col">Winnipeg</th></tr></thead>
+<tbody>
+<tr><th scope="row">Jan</th><td>4</td><td>-6</td><td>-16</td></tr>
+
+</tbody>
+</table>
+</ubc-plot>
+```
+
+- `kind`: "line". "scatter": x, y, group. "histogram": a column for each group, or rows "40 to 49" with counts. One number: "2-2", in `<th scope="row">`. "box": such columns, or `<th>` and five numbers.
+- `layout`: "plain", "reader" (slider) or "panels" (one plot each).
+- `x-label`, `y-label`, `unit`. `min`, `max`: make the value axis longer, never shorter; not on a histogram. `bins`: how many. Without it, few whole numbers have a bar each. `whiskers="1.5"`: Tukey.
+- Script: all of `data` each time. Line, scatter: points, each [x, y]. Histogram, box: values, each a number. Local time "2026-03-02 18:55", not UTC from toISOString().
+- One row of headings, no merged cells. Empty cell, null: a gap. Heading: the finding.
+
+```js
+plot.data = { series: [{ name: 'Hours of sleep', values }] }
+```
+
+## ubc-question
+Order, match, blanks, or a number with its unit. Do not use it to choose from your answers: `ubc-choice`.
+
+```html
+<ubc-question kind="order" required>
+<fieldset>
+<legend><h1>Water leaves the sea and comes back to it. Put the steps in order.</h1> <small>Start at the sea.</small></legend>
+<ol>
+<li><label for="condensation">Condensation</label>
+<select id="condensation" name="condensation"><option value="">Place</option><option>1</option><option>2</option><option>3</option><option>4</option></select></li>
+```
+
+- More lines, then close all, in your form. `required`: a whole answer.
+- `kind`: "order". "match": `<ul>`, each `<select>` has all partners. "blank": `<p>` with `<select>` or `<input>`, with aria-label. "number": `<p>` with `<input>`, then its unit.
+- `layout`: "turns", "lines" (exams, long texts) or "pieces" (short). `shared`: one partner twice.
+- Formulas, pictures: data-name="Graph A" on `<li>`. Partners: also `<ul>` with data-partners, `<li>` with data-value="2" (the option's).
+- Never put the right answer in the page or an id. The server shuffles, checks, marks. readNumber reads numbers.
+- Sent: `<fieldset disabled>`. Then marks: `<p data-mark="partly">` after the legend; after a field `<small data-mark="wrong">`, then `<small>` with data-answer="4".
+
+## ubc-pick
+Chooses one or several from a long list. Do not use it for up to 10 choices: use `ubc-choice`.
+
+```html
+<ubc-pick name="objective" max="5" required unit="objectives">
+<fieldset>
+<legend>Learning objectives of this activity</legend>
+<fieldset>
+<legend>Week 1. Energy</legend>
+<label><input type="checkbox" name="objective" value="w1-1"> Balance the energy that Earth takes in and gives out</label>
+
+<label><input type="checkbox" name="objective" value="w6-5"> Tell weather from climate</label>
+</fieldset>
+</fieldset>
+</ubc-pick>
+```
+
+- Radio buttons mean one. `unit`: a plural. `name`: of each input.
+- `layout`: "sheet", "list", "field".
+- `max`, `required`. The element writes `slot="error"`.
+- Same words: add `<small>`.
+- Script: `choices()`, `chosen()`, `set(input, true)`.
+- `checked disabled`: locked. It does not post: the server adds it.
+- Over 300: write only the chosen. The server searches. On `ubc-pick-find`, call `detail.answer(…)` before any await, with a promise of [{value, label, note}] for detail.words. It must fail if the response is not ok. Several in a page: read target.name first.
+- No script: a search field and button in a part with the slot find.
+- Server: check the sign-in, then `max`. One rule says who may be found, for the search and each posted value.
+
+## ubc-record
+A spoken answer. Do not use it for large files or bad networks: `ubc-upload`.
+
+```html
+<form method="post" action="/answers" enctype="multipart/form-data">
+<ubc-record max-seconds="60" required>
+<label for="morning">Describe your morning in French</label>
+<input id="morning" type="file" name="morning" accept="audio/*">
+</ubc-record>
+<button>Send answer</button>
+</form>
+```
+
+- Needs HTTPS. Allow microphone in Permissions-Policy. Frame: allow="microphone".
+- `layout`: "line", "button" (one task) or "takes". `max-seconds`, `max-takes`, `required`.
+- Server: gets the file, morning-seconds. Check first bytes (mp4, webm, ogg), size. Refuse posts from other sites. Only for person and staff. Answer Range.
+- Say how long you keep it. Ask before others get it.
+- Sent: `<audio>` with controls, no input. Words: `<div>` with data-heard, `<mark>` with data-unsure.
+- On `ubc-recorded` `{ file, seconds }`, read the file from the form. Stored: form.reset().
+- When sending fails, a plain form can lose the recording. Copy send.js of the example server in the page ubc-record.
+- Time is up: `form.noValidate = true`, then `form.requestSubmit()`. Never `form.submit()`: it posts an old recording or none.
+- `words`: your own. Slots `heard`, `error`, `wrong`: ours.
 
 ## ubc-prose
 Shows Markdown from an AI or a person, safely. Do not use it for your own text: write HTML. Always put `ubc-sources` after it.
@@ -126,6 +246,50 @@ One message of `ubc-chat`. On your server, `turnsToHtml(turns, { by, links })` w
 - `from`: "me", "person" or "model". `by`: the name. After an AI stands “AI”. `heading`: the level.
 - `state`: "done", "writing", "stopped", "cut" or "failed". `ubc-chat` listens for `ubc-again`.
 - `prose` is its `ubc-prose`, or `null`. The slot `sources` fills itself. Put your buttons in `slot="actions"`.
+
+## ubc-speak
+Dictation in `ubc-writing`. Do not use it for a recording to hand in.
+
+```js
+const writeDown = async ({ recording, signal }) => {
+const { file } = await recording // after Stop
+const body = new FormData()
+body.append('sound', file)
+const response = await fetch('/words', { method: 'POST', body, signal })
+if (!response.ok) throw new Error('no words')
+return response.json()
+}
+document.addEventListener('ubc-speak', ({ detail }) => detail.answer(writeDown(detail)))
+```
+
+- Put it after the textarea, in the slot “tools-end”. `look="word"` shows “Speak”.
+- `ubc-speak`: listen on the document, and `event.target` is the element. Call `answer` at once, with a promise of `{ text, unsure }`. `unsure` lists doubtful words.
+- Live: give `answer` an async list. End it after Stop. `text` has all words until now. Read `pieces` before any `await`: 16-bit, mono, 24,000 Hz.
+- Tell the person who gets the voice, in one sentence in the slot “below”. Live sound goes out while the person speaks.
+- A `type="button"` that sends with your script must wait: send nothing while the textarea is read-only.
+- Your server checks the sender and the size, and asks the service. Never put its key in a page.
+- Ask which service your data level allows. Serve HTTPS.
+
+## ubc-notes
+Notes on exact words of a text. Do not use it for a comment on a whole piece of work.
+
+```html
+<li data-note="n1" data-at="39" data-before="stay warm at night because they " data-after=". During the day, roads and roof">
+<blockquote>store heat</blockquote>
+<p><b>Question</b> from Dr. Okafor</p>
+<p>Which property of the material matters here? Name it.</p>
+</li>
+```
+
+- `<ubc-notes>` has an `<article>` with the text, then an `<ol>`.
+- `layout`: "margin", "between" (many notes) or "one".
+- `data-before`, `data-after`: 32 characters beside the words. `data-at`: their place.
+- To add: `<form slot="write">` with a field `quote`. It also posts `before`, `after`, `at`. Store all.
+- Server: send only what this person may see. `quote` must be in the text. Writer: from the sign-in.
+- Script: `notes` = `[{ id, quote, before, after, at, by, kind, text, lang }]`: all. Do not draw the `<li>` with a framework: a layout moves it.
+- When a script sends: say that it saves, and take no second press. On the answer, call `form.reset()` only if the form still holds what you sent. Else words that a person wrote meanwhile are gone.
+- `ubc-note-open` `{ id }`. `words`: your own.
+- Save your own text, not its HTML.
 
 ## Chat server
 What your server does for `ubc-chat`. Import `startReply`, `turnsToHtml` and `quoteIsIn` from the package.

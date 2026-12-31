@@ -1,11 +1,11 @@
 {
   "ubc-web-components": {
     "piece": "components",
-    "version": "0.3.1",
+    "version": "0.5.6",
     "sha256": {
-      "EXTRAS.md": "8ebd02cd017a7420d442f6d95b12a60a76a2598a622c8f8096397f048d6c0fe4",
-      "GUIDE.md": "b3c8345ddad05f7eb7948aa373c8b3e9e43558da22b9579c2985d688b432ba41",
-      "SKILL.md": "d92735ae5a7359e7f465c0c9630098dc52b904ef4fc69c7b0c7210134b80211d"
+      "EXTRAS.md": "209e526c0717e9de1f93ca82df2bf43dad39bf9f15ea22c7799cd82ca4574d63",
+      "GUIDE.md": "7adff2fbf2b90496468bd74f80acaca99a4334c4a54eb4f2beb21e6b62dd5606",
+      "SKILL.md": "af9a8b1bb8d5c57026a4a8640c85dec4fe35d6ab1864c655eb378cdab1a7ac29"
     }
   }
 }
